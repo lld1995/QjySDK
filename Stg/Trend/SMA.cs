@@ -157,6 +157,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) num = 0; // scale非法时不交易
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -191,7 +192,7 @@ namespace QjySDK.Stg
             if (s.Position == 0)
             {
                 // 空仓：寻找入场机会
-                if (goldenCross && mode != 2 && trendUp)
+                if (goldenCross && mode != 2 && trendUp && num > 0)
                 {
                     // 金叉做多
                     s.Position = 1;
@@ -199,7 +200,7 @@ namespace QjySDK.Stg
                     s.EntryPrice = q.Close;
                     Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                 }
-                else if (deathCross && mode != 1 && trendDown)
+                else if (deathCross && mode != 1 && trendDown && num > 0)
                 {
                     // 死叉做空
                     s.Position = 2;
@@ -227,7 +228,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, closeNum, period, sendMode);
 
                     // 判断是否反手做空
-                    if (mode != 1 && trendDown)
+                    if (mode != 1 && trendDown && num > 0)
                     {
                         s.Position = 2;
                         s.HoldNum = num;
@@ -261,7 +262,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, closeNum, period, sendMode);
 
                     // 判断是否反手做多
-                    if (mode != 2 && trendUp)
+                    if (mode != 2 && trendUp && num > 0)
                     {
                         s.Position = 1;
                         s.HoldNum = num;

@@ -104,6 +104,8 @@ namespace QjySDK.Stg
 			public decimal Price { get; set; }
 			public int Level { get; set; }
 			public bool Filled { get; set; }
+			// 该格子建仓时的实际手数；平这个格子时必须按它平，按当前价重算会因取整留下残仓
+			public decimal Lots { get; set; }
 		}
 
 		private class State
@@ -133,9 +135,14 @@ namespace QjySDK.Stg
 				var sym = GetSymbol(tu.MktSymbol);
 				var num = Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio);
 				if (sym.symbol_type == (int)SymbolType.COIN)
+				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
+				}
 				else
+				{
 					num = (int)num;
+				}
 				return num;
 			}
 			return Convert.ToDecimal(ArgDic["lots"]);
@@ -274,22 +281,24 @@ namespace QjySDK.Stg
 				// 上升趋势：做多网格
 				foreach (var gl in s.Grids.OrderBy(x => x.Level))
 				{
-					// 价格向下穿越 → 买入
-					if (!gl.Filled && q2.Close > gl.Price && q.Close <= gl.Price)
+					// 价格向下穿越 → 买入（买不起一手时不建仓，避免0手下单还把该格记成已买）
+					if (!gl.Filled && q2.Close > gl.Price && q.Close <= gl.Price && num > 0)
 					{
 						Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
 						gl.Filled = true;
+						gl.Lots = num;
 						s.TotalPosition += num;
 					}
-					// 价格向上穿越 → 卖出(平部分仓)
+					// 价格向上穿越 → 卖出(平部分仓)：平的是下一格的仓位，手数用建仓时记录的手数
 					else if (gl.Filled && gl.Level > s.Grids.Min(x => x.Level) && q2.Close < gl.Price && q.Close >= gl.Price)
 					{
 						var lower = s.Grids.Where(x => x.Level < gl.Level && x.Filled).OrderByDescending(x => x.Level).FirstOrDefault();
-						if (lower != null && s.TotalPosition > num)
+						if (lower != null && lower.Lots > 0 && s.TotalPosition >= lower.Lots)
 						{
-							Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, num, period, sendMode);
+							Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, lower.Lots, period, sendMode);
 							lower.Filled = false;
-							s.TotalPosition -= num;
+							s.TotalPosition -= lower.Lots;
+							lower.Lots = 0;
 						}
 					}
 				}
@@ -299,22 +308,24 @@ namespace QjySDK.Stg
 				// 下降趋势：做空网格
 				foreach (var gl in s.Grids.OrderByDescending(x => x.Level))
 				{
-					// 价格向上穿越 → 卖空
-					if (!gl.Filled && q2.Close < gl.Price && q.Close >= gl.Price)
+					// 价格向上穿越 → 卖空（买不起一手时不建仓）
+					if (!gl.Filled && q2.Close < gl.Price && q.Close >= gl.Price && num > 0)
 					{
 						Trade(tu.MktSymbol, OrderType.SELL, q.Close, num, period, sendMode);
 						gl.Filled = true;
+						gl.Lots = num;
 						s.TotalPosition -= num;
 					}
-					// 价格向下穿越 → 买回(平部分空仓)
+					// 价格向下穿越 → 买回(平部分空仓)：平的是上一格的仓位，手数用建仓时记录的手数
 					else if (gl.Filled && gl.Level < s.Grids.Max(x => x.Level) && q2.Close > gl.Price && q.Close <= gl.Price)
 					{
 						var upper = s.Grids.Where(x => x.Level > gl.Level && x.Filled).OrderBy(x => x.Level).FirstOrDefault();
-						if (upper != null && s.TotalPosition < -num)
+						if (upper != null && upper.Lots > 0 && s.TotalPosition <= -upper.Lots)
 						{
-							Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, num, period, sendMode);
+							Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, upper.Lots, period, sendMode);
 							upper.Filled = false;
-							s.TotalPosition += num;
+							s.TotalPosition += upper.Lots;
+							upper.Lots = 0;
 						}
 					}
 				}

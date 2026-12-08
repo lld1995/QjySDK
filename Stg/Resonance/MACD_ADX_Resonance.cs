@@ -730,6 +730,8 @@ sd.ArgDescDic["MaxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
             Period period, double macdValue, double adxValue)
         {
             var num = CalculateLots(mktSymbol, price);
+            if (num <= 0) return; // 买不起一手时不建仓
+
             Trade(mktSymbol, OrderType.BUY, price, num, period, _sendMode);
 
             state.HasPosition = true;
@@ -755,6 +757,8 @@ sd.ArgDescDic["MaxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
             Period period, double macdValue, double adxValue)
         {
             var num = CalculateLots(mktSymbol, price);
+            if (num <= 0) return; // 买不起一手时不建仓
+
             Trade(mktSymbol, OrderType.SELL, price, num, period, _sendMode);
 
             state.HasPosition = true;
@@ -849,6 +853,7 @@ sd.ArgDescDic["MaxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
             {
                 var sym = GetSymbol(mktSymbol);
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
+                if (sym.scale <= 0) return 0;
                 if (sym.symbol_type == (int)SymbolType.COIN)
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 else

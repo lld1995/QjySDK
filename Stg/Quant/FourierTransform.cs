@@ -312,16 +312,16 @@ namespace QjySDK.Stg
 			decimal lots = CalculateLots(tu, quotes.Last());
 
 			// 交易逻辑
-			if (buySignal && mode != 2)
+			if (buySignal)
 			{
-				// 平空仓
+				// 平空仓（仅做多模式下不开多，但买入信号照样要平空）
 				if (state.Position < 0 && state.HoldingBars >= minHoldBars)
 				{
 					ClosePosition(tu.MktSymbol, state, currentPrice, period, sendMode, cooldownBars);
 				}
 
-				// 开多仓（冷却期内不开仓）
-				if (state.Position == 0 && state.CooldownBars == 0)
+				// 开多仓（仅做空模式不开多；冷却期内不开仓）
+				if (mode != 2 && state.Position == 0 && state.CooldownBars == 0 && lots > 0)
 				{
 					Trade(tu.MktSymbol, OrderType.BUY, currentPrice, lots, period, sendMode);
 					state.Position = 1;
@@ -330,16 +330,16 @@ namespace QjySDK.Stg
 					state.HoldingBars = 0;
 				}
 			}
-			else if (sellSignal && mode != 1)
+			else if (sellSignal)
 			{
-				// 平多仓
+				// 平多仓（仅做空模式下不开空，但卖出信号照样要平多）
 				if (state.Position > 0 && state.HoldingBars >= minHoldBars)
 				{
 					ClosePosition(tu.MktSymbol, state, currentPrice, period, sendMode, cooldownBars);
 				}
 
-				// 开空仓（双向模式，冷却期内不开仓）
-				if (state.Position == 0 && mode == 0 && state.CooldownBars == 0)
+				// 开空仓（双向和仅做空模式；冷却期内不开仓）
+				if (mode != 1 && state.Position == 0 && state.CooldownBars == 0 && lots > 0)
 				{
 					Trade(tu.MktSymbol, OrderType.SELL, currentPrice, lots, period, sendMode);
 					state.Position = -1;
@@ -625,6 +625,7 @@ namespace QjySDK.Stg
 				{
 					num = Convert.ToDecimal(ArgDic["money"]) / divisor;
 
+					if (sym.scale <= 0) return 0;
 					if (sym.symbol_type == (int)SymbolType.COIN)
 						num = (int)(num * sym.scale) / (decimal)sym.scale;
 					else

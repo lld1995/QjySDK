@@ -148,7 +148,14 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0;
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -223,7 +230,7 @@ namespace QjySDK.Stg
             if (s.Status == 0)
             {
                 // 空仓状态：寻找入场信号
-                if (buySignal && mode != 2)
+                if (buySignal && mode != 2 && num > 0)
                 {
                     s.Status = 1;
                     s.Num = num;
@@ -231,7 +238,7 @@ namespace QjySDK.Stg
                     s.HoldBars = 0;
                     Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                 }
-                else if (sellSignal && mode != 1)
+                else if (sellSignal && mode != 1 && num > 0)
                 {
                     s.Status = 2;
                     s.Num = num;
@@ -258,7 +265,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
 
                     // 判断是否反手做空
-                    if (sellSignal && mode != 1)
+                    if (sellSignal && mode != 1 && num > 0)
                     {
                         s.Status = 2;
                         s.Num = num;
@@ -293,7 +300,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
 
                     // 判断是否反手做多
-                    if (buySignal && mode != 2)
+                    if (buySignal && mode != 2 && num > 0)
                     {
                         s.Status = 1;
                         s.Num = num;

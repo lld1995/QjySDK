@@ -122,6 +122,11 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0)
+                    {
+                        num = 0;
+                        return;
+                    }
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -141,7 +146,8 @@ namespace QjySDK.Stg
             {
                 if (ot == OrderType.BUY)
                 {
-                    if (q.Close > s.LastOpenPrice + (decimal?)atr1.Atr && s.AddNum < maxAddNum)
+                    // 买不起一手(num<=0)时不加仓
+                    if (num > 0 && q.Close > s.LastOpenPrice + (decimal?)atr1.Atr && s.AddNum < maxAddNum)
                     {
                         s.Num += num;
                         ++s.AddNum;
@@ -150,7 +156,7 @@ namespace QjySDK.Stg
                 }
                 else if (ot == OrderType.SELL)
                 {
-                    if (q.Close < s.LastOpenPrice - (decimal?)atr1.Atr && s.AddNum < maxAddNum)
+                    if (num > 0 && q.Close < s.LastOpenPrice - (decimal?)atr1.Atr && s.AddNum < maxAddNum)
                     {
                         s.Num += num;
                         ++s.AddNum;
@@ -164,6 +170,8 @@ namespace QjySDK.Stg
 		{
 			if (s.Status == 0)
 			{
+				// 买不起一手(num<=0)时不建仓
+				if (num <= 0) return;
                 if (ot == OrderType.BUY && mode != 2)
                 {
                     s.Status = 1;
@@ -344,7 +352,8 @@ namespace QjySDK.Stg
 						}
 						else
 						{
-							if (diff < s.MaxDiff && q.Close > qFar.Close * (1+ observeMinRate) && q.Close > s.LastOpenPrice * (1 + incRate * s.StopNum) && s.Num > num)
+                            // 分批止盈的手数是按当前价重算的，买不起一手(num<=0)时不能发0手平仓单
+                            if (num > 0 && diff < s.MaxDiff && q.Close > qFar.Close * (1+ observeMinRate) && q.Close > s.LastOpenPrice * (1 + incRate * s.StopNum) && s.Num > num)
 							{
 								closeStatus = 3;
 								++s.StopNum;
@@ -396,7 +405,8 @@ namespace QjySDK.Stg
 						}
 						else
 						{
-							if (diff > s.MaxDiff && q.Close < qFar.Close * (1 - observeMinRate) && q.Close < s.LastOpenPrice * (1 - incRate * s.StopNum) && s.Num > num)
+                            // 分批止盈的手数是按当前价重算的，买不起一手(num<=0)时不能发0手平仓单
+                            if (num > 0 && diff > s.MaxDiff && q.Close < qFar.Close * (1 - observeMinRate) && q.Close < s.LastOpenPrice * (1 - incRate * s.StopNum) && s.Num > num)
 							{
 								closeStatus = 3;
 								++s.StopNum;

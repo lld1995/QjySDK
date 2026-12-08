@@ -137,10 +137,20 @@ namespace QjySDK.Stg
 			var sym = GetSymbol(tu.MktSymbol);
 			decimal num = investAmount / (price * sym.multiplier * sym.margin_ratio);
 			if (sym.symbol_type == (int)SymbolType.COIN)
+			{
+				if (sym.scale <= 0) return 0;
 				num = (int)(num * sym.scale) / (decimal)sym.scale;
+			}
 			else
 				num = (int)num;
 			return Math.Max(num, 0);
+		}
+
+		/// <summary>持仓相对基准价的不利偏离%：做多网格看跌破，做空网格看涨破</summary>
+		private static decimal AdverseDeviation(decimal price, decimal basePrice, bool isLong)
+		{
+			if (basePrice <= 0) return 0;
+			return isLong ? (basePrice - price) / basePrice * 100m : (price - basePrice) / basePrice * 100m;
 		}
 
 		public override void OnBar(Period period, TableUnit tu, bool isFinal, SkQuote tq)
@@ -181,7 +191,8 @@ namespace QjySDK.Stg
 				if (resumeAfterStopLoss != 1 || s.BasePrice <= 0)
 					return;
 
-				decimal deviation = Math.Abs(q.Close - s.BasePrice) / s.BasePrice * 100m;
+				// 与止损同向：做多网格等价格回到基准价下方一个止损幅度以内，做空网格对称
+				decimal deviation = AdverseDeviation(q.Close, s.BasePrice, mode != 2);
 				if (useStopLoss == 1 && deviation >= stopLossPct)
 					return;
 
@@ -225,10 +236,11 @@ namespace QjySDK.Stg
 				Plot("main", name, PlotType.LINE, (double)gp);
 			}
 
-			// 止损检查：价格偏离基准超过止损百分比，全部平仓
+			// 止损检查：价格向不利方向偏离基准超过止损百分比，全部平仓
+			// （做多网格只在跌破时止损，做空网格只在涨破时止损；顺势方向的偏离不算止损）
 			if (useStopLoss == 1 && s.Holdings.Count > 0)
 			{
-				decimal deviation = Math.Abs(q.Close - s.BasePrice) / s.BasePrice * 100m;
+				decimal deviation = AdverseDeviation(q.Close, s.BasePrice, mode != 2);
 				if (deviation >= stopLossPct)
 				{
 					foreach (var h in s.Holdings)

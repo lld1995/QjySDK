@@ -147,7 +147,7 @@ namespace QjySDK.Stg
 				num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 				if (sym.symbol_type == (int)SymbolType.COIN)
 				{
-					num = (int)(num * sym.scale) / (decimal)sym.scale;
+					num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
 				}
 				else
 				{
@@ -278,7 +278,7 @@ namespace QjySDK.Stg
 					var isBreakout = q.Close > q1.High;
 					var isUnderEma = useEmaFilter == 0 || q.Close < (decimal)ema.Ema;
 
-					if (isOversoldRecovery && isBullishCandle && isBreakout && isUnderEma && mode != 2)
+					if (isOversoldRecovery && isBullishCandle && isBreakout && isUnderEma && mode != 2 && num > 0)
 					{
 						s.Status = 1;
 						s.Num = num;
@@ -294,7 +294,7 @@ namespace QjySDK.Stg
 						var isBreakdown = q.Close < q1.Low;
 						var isAboveEma = useEmaFilter == 0 || q.Close > (decimal)ema.Ema;
 
-						if (isOverboughtRecovery && isBearishCandle && isBreakdown && isAboveEma)
+						if (isOverboughtRecovery && isBearishCandle && isBreakdown && isAboveEma && num > 0)
 						{
 							s.Status = 2;
 							s.Num = num;
@@ -310,7 +310,7 @@ namespace QjySDK.Stg
 				// 多头持仓 - 管理仓位
 				
 				// 加仓逻辑
-				if (s.AddNum < maxAddNum && q.Close > s.LastAddPrice * (1 + addThreshold))
+				if (s.AddNum < maxAddNum && q.Close > s.LastAddPrice * (1 + addThreshold) && num > 0)
 				{
 					s.Num += num;
 					s.AddNum++;
@@ -341,7 +341,7 @@ namespace QjySDK.Stg
 				// 空头持仓 - 管理仓位（双向模式）
 				
 				// 加仓逻辑
-				if (s.AddNum < maxAddNum && q.Close < s.LastAddPrice * (1 - addThreshold))
+				if (s.AddNum < maxAddNum && q.Close < s.LastAddPrice * (1 - addThreshold) && num > 0)
 				{
 					s.Num += num;
 					s.AddNum++;

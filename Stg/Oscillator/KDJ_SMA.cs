@@ -160,6 +160,7 @@ namespace QjySDK.Stg
                         num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                         if (sym.symbol_type == (int)SymbolType.COIN)
                         {
+                            if (sym.scale <= 0) num = 0;
                             num = (int)(num * sym.scale) / (decimal)sym.scale;
                         }
                         else
@@ -171,13 +172,13 @@ namespace QjySDK.Stg
 
                     if (s.Status == 0)
                     {
-                        if (smaShort1.Sma>smaLong1.Sma&& kdj1.K < overDown && kdj1.D < overDown && kdj2.K < kdj2.D && kdj1.K > kdj1.D  && mode != 2)
+                        if (smaShort1.Sma>smaLong1.Sma&& kdj1.K < overDown && kdj1.D < overDown && kdj2.K < kdj2.D && kdj1.K > kdj1.D  && mode != 2 && num > 0) // 买不起一手(num<=0)时不建仓
                         {
                             s.Status = 1;
                             s.Num = num;
                             Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                         }
-                        if (smaShort1.Sma < smaLong1.Sma && kdj1.K > overUp && kdj1.D > overUp && kdj2.K > kdj2.D && kdj1.K<kdj1.D && mode != 1)
+                        if (smaShort1.Sma < smaLong1.Sma && kdj1.K > overUp && kdj1.D > overUp && kdj2.K > kdj2.D && kdj1.K<kdj1.D && mode != 1 && num > 0) // 买不起一手(num<=0)时不建仓
                         {
                             s.Status = 2;
                             s.Num = num;
@@ -195,16 +196,21 @@ namespace QjySDK.Stg
                             return;
                         }
 
-                        if (smaShort1.Sma < smaLong1.Sma && kdj1.K > overUp && kdj1.D > overUp && kdj2.K > kdj2.D && kdj1.K < kdj1.D && mode != 1)
+                        // 均线死叉 + KDJ高位死叉：先平多（仅做多模式下不开空，但卖出信号照样要平多）
+                        if (smaShort1.Sma < smaLong1.Sma && kdj1.K > overUp && kdj1.D > overUp && kdj2.K > kdj2.D && kdj1.K < kdj1.D)
                         {
                             var oriNum = s.Num;
                             s.Num = 0;
                             Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
                             s.Status = 0;
 
-                            s.Status = 2;
-                            s.Num = num;
-                            Trade(tu.MktSymbol, OrderType.SELL, q.Close, num, period, sendMode);
+                            // 反手开空（双向和仅做空模式；买不起一手(num<=0)时不反手开仓，保持空仓）
+                            if (mode != 1 && num > 0)
+                            {
+                                s.Status = 2;
+                                s.Num = num;
+                                Trade(tu.MktSymbol, OrderType.SELL, q.Close, num, period, sendMode);
+                            }
                         }
                     }
                     else if (s.Status == 2)
@@ -218,16 +224,21 @@ namespace QjySDK.Stg
                             return;
                         }
 
-                        if (smaShort1.Sma > smaLong1.Sma && kdj1.K < overDown && kdj1.D < overDown && kdj2.K < kdj2.D && kdj1.K > kdj1.D && mode != 2)
+                        // 均线金叉 + KDJ低位金叉：先平空（仅做空模式下不开多，但买入信号照样要平空）
+                        if (smaShort1.Sma > smaLong1.Sma && kdj1.K < overDown && kdj1.D < overDown && kdj2.K < kdj2.D && kdj1.K > kdj1.D)
                         {
                             var oriNum = s.Num;
                             s.Num = 0;
                             Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
                             s.Status = 0;
 
-                            s.Status = 1;
-                            s.Num = num;
-                            Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
+                            // 反手开多（双向和仅做多模式；买不起一手(num<=0)时不反手开仓，保持空仓）
+                            if (mode != 2 && num > 0)
+                            {
+                                s.Status = 1;
+                                s.Num = num;
+                                Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
+                            }
                         }
                     }
                 }

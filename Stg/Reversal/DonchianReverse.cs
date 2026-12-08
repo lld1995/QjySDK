@@ -93,6 +93,8 @@ namespace QjySDK.Stg
 					Plot("main", "low", PlotType.LINE, (double?)dca1.LowerBand);
 
                     var dca2 = dca[dca.Count - 2];
+					// 通道需要 lookbackPeriods 根K线才有值，预热期直接跳过
+					if (!dca2.UpperBand.HasValue || !dca2.LowerBand.HasValue || !dca2.Centerline.HasValue) return;
 					var num = Convert.ToDecimal(ArgDic["lots"]);
 					var lotsMode = Convert.ToInt32(ArgDic["lotsMode"]);
 					if (lotsMode == 1)
@@ -101,7 +103,8 @@ namespace QjySDK.Stg
 						num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 						if (sym.symbol_type == (int)SymbolType.COIN)
 						{
-							num = (int)(num * sym.scale) / (decimal)sym.scale;
+							// scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+							num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
 						}
 						else
 						{
@@ -123,14 +126,15 @@ namespace QjySDK.Stg
 
 					if (s.Status == 0)
 					{
-						if (q.Close > dca2.UpperBand && mode!=1)
+						// 买不起一手(num<=0)时不建仓
+						if (q.Close > dca2.UpperBand && mode!=1 && num > 0)
 						{
                             s.Num = num;
                             s.Status = 2;
                             s.LossPrice = q.Close * (1 + Convert.ToDecimal(ArgDic["lossRate"]));
                             Trade(tu.MktSymbol, OrderType.SELL, q.Close, num, period, sendMode);
                         }
-						if (q.Close < dca2.LowerBand && mode != 2)
+						if (q.Close < dca2.LowerBand && mode != 2 && num > 0)
 						{
                             s.Num = num;
                             s.Status = 1;
@@ -159,7 +163,7 @@ namespace QjySDK.Stg
                             }
                             if (close > 1)
                             {
-                                if (mode != 1)
+                                if (mode != 1 && num > 0)
                                 {
                                     s.Num = num;
                                     s.Status = 2;
@@ -201,7 +205,7 @@ namespace QjySDK.Stg
                             }
                             if (close > 1)
                             {
-                                if (mode != 2)
+                                if (mode != 2 && num > 0)
                                 {
                                     s.Num = num;
                                     s.Status = 1;

@@ -145,7 +145,10 @@ namespace QjySDK.Stg
 				var sym = GetSymbol(tu.MktSymbol);
 				var num = Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio);
 				if (sym.symbol_type == (int)SymbolType.COIN)
+				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
+				}
 				else
 					num = (int)num;
 				return num;
@@ -261,11 +264,11 @@ namespace QjySDK.Stg
 				if (hvRegressed)
 				{
 					decimal num = CalcNum(tu, q.Close);
-					if (mode != 2 && q.Close > dcHigh && aboveTrend && trendUpAtPeak)
+					if (mode != 2 && q.Close > dcHigh && aboveTrend && trendUpAtPeak && num > 0) // 买不起一手(num<=0)时不建仓
 					{
 						OpenLong(tu, period, q, s, num, atrVal, sendMode);
 					}
-					else if (mode != 1 && q.Close < dcLow && belowTrend && trendDownAtPeak)
+					else if (mode != 1 && q.Close < dcLow && belowTrend && trendDownAtPeak && num > 0) // 买不起一手(num<=0)时不建仓
 					{
 						OpenShort(tu, period, q, s, num, atrVal, sendMode);
 					}

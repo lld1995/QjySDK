@@ -238,9 +238,8 @@ namespace QjySDK.Stg
             // 绘制指标
             PlotIndicators(rumiData, fastEmaValue, slowEmaValue, trendEmaValue, atr);
 
-            // 计算单位头寸
+            // 计算单位头寸。买不起一手时 unitSize=0 只是不能再开仓（入场方法里判断），这里不能 return，否则已有持仓的止盈止损也会被跳过
             decimal unitSize = CalculateUnitSize(tu, q, atr);
-            if (unitSize <= 0) return;
 
             // 获取或创建状态
             RumiState state = GetOrCreateState(stateKey);
@@ -399,7 +398,10 @@ namespace QjySDK.Stg
                 var sym2 = GetSymbol(tu.MktSymbol);
                 decimal num = Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym2.multiplier * sym2.margin_ratio);
                 if (sym2.symbol_type == (int)SymbolType.COIN)
+                {
+                    if (sym2.scale <= 0) return 0;
                     num = (int)(num * sym2.scale) / (decimal)sym2.scale;
+                }
                 else
                     num = Math.Floor(num);
                 return Math.Max(num, 0);
@@ -426,6 +428,7 @@ namespace QjySDK.Stg
             // 根据品种类型取整
             if (sym.symbol_type == (int)SymbolType.COIN)
             {
+                if (sym.scale <= 0) return 0;
                 unitSize = Math.Floor(unitSize * sym.scale) / (decimal)sym.scale;
             }
             else
@@ -607,6 +610,8 @@ namespace QjySDK.Stg
         private void ExecuteLongEntry(TableUnit tu, Period period, SkQuote q, RumiState state,
             decimal unitSize, decimal atr, int sendMode, double atrStopMultiplier, double atrProfitMultiplier)
         {
+            // 买不起一手时不建仓（本方法只负责开仓）
+            if (unitSize <= 0) return;
             decimal entryPrice = q.Close;
             decimal stopPrice = entryPrice - (decimal)atrStopMultiplier * atr;
             decimal takeProfitPrice = entryPrice + (decimal)atrProfitMultiplier * atr;
@@ -636,6 +641,8 @@ namespace QjySDK.Stg
         private void ExecuteShortEntry(TableUnit tu, Period period, SkQuote q, RumiState state,
             decimal unitSize, decimal atr, int sendMode, double atrStopMultiplier, double atrProfitMultiplier)
         {
+            // 买不起一手时不建仓（本方法只负责开仓）
+            if (unitSize <= 0) return;
             decimal entryPrice = q.Close;
             decimal stopPrice = entryPrice + (decimal)atrStopMultiplier * atr;
             decimal takeProfitPrice = entryPrice - (decimal)atrProfitMultiplier * atr;

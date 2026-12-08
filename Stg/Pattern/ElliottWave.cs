@@ -840,6 +840,7 @@ namespace QjySDK.Stg
 
         private void OpenLong(TradeState trade, TableUnit tu, SkQuote quote, Period period, int sendMode, decimal num, WaveState wave, decimal lossRate, decimal profitRate)
         {
+            if (num <= 0) return; // 买不起一手时不建仓
             trade.Status = 1; trade.Num = num; trade.EntryPrice = quote.Close; trade.HighestPrice = quote.Close;
             decimal stopLevel = wave.Type == WaveType.Impulse ? wave.Wave2 : wave.WaveC;
             trade.StopLoss = stopLevel > 0 ? stopLevel * 0.99m : quote.Close * (1 - lossRate / 100);
@@ -850,6 +851,7 @@ namespace QjySDK.Stg
 
         private void OpenShort(TradeState trade, TableUnit tu, SkQuote quote, Period period, int sendMode, decimal num, WaveState wave, decimal lossRate, decimal profitRate)
         {
+            if (num <= 0) return; // 买不起一手时不建仓
             trade.Status = 2; trade.Num = num; trade.EntryPrice = quote.Close; trade.LowestPrice = quote.Close;
             decimal stopLevel = wave.Type == WaveType.Impulse ? wave.Wave2 : wave.WaveC;
             trade.StopLoss = stopLevel > 0 ? stopLevel * 1.01m : quote.Close * (1 + lossRate / 100);
@@ -895,12 +897,15 @@ namespace QjySDK.Stg
                 num = Convert.ToDecimal(ArgDic["money"]) / (quote.Close * sym.multiplier * sym.margin_ratio);
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
+                {
+                    if (sym.scale <= 0) return 0;  // 防止除零
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
+                }
                 else
                     num = Math.Floor(num);
             }
 
-            return Math.Max(num, 0.001m);
+            return Math.Max(num, 0);
         }
 
         private void PlotWaveInfo(WaveState wave, bool isNewPivot)

@@ -595,7 +595,7 @@ namespace QjySDK.Stg
                     }
 
                     // 如果是反向信号且非止损，开反向仓位
-                    if (reverseSignal && !stopLossHit)
+                    if (reverseSignal && !stopLossHit && num > 0) // 买不起一手(num<=0)时不反手开仓，走else归零为空仓
                     {
                         int newDir = shortSignal ? -1 : 1;
                         OpenPosition(s, tu, q, newDir, num, atrValue,
@@ -1017,6 +1017,7 @@ namespace QjySDK.Stg
             decimal atrValue, int useAtrStop, double atrStopMultiplier, double atrProfitMultiplier,
             double stopLossPercent, double takeProfitPercent, Period period, int sendMode, int entryMode)
         {
+            if (num <= 0) return; // 买不起一手时不建仓
             s.Position = direction;
             s.Num = num;
             s.EntryPrice = q.Close;
@@ -1080,6 +1081,7 @@ namespace QjySDK.Stg
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else

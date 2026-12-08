@@ -417,7 +417,7 @@ namespace QjySDK.Stg
                     }
 
                     // 反向开仓
-                    if (reverseSignal && !stopLossHit)
+                    if (reverseSignal && !stopLossHit && num > 0)
                     {
                         int newDir = shortSignal ? -1 : 1;
                         OpenPosition(s, tu, q, newDir, num, atrValue,
@@ -444,7 +444,7 @@ namespace QjySDK.Stg
             else
             {
                 // 空仓入场
-                if (longSignal)
+                if (longSignal && num > 0)
                 {
                     OpenPosition(s, tu, q, 1, num, atrValue,
                         useAtrStop, atrStopMultiplier, atrProfitMultiplier,
@@ -452,7 +452,7 @@ namespace QjySDK.Stg
                     s.EntryBullPivotIndex = s.LastBullPivotIndex; // 记录入场所基于的 pivot 索引
                     s.BullDivergenceDetected = false;
                 }
-                else if (shortSignal)
+                else if (shortSignal && num > 0)
                 {
                     OpenPosition(s, tu, q, -1, num, atrValue,
                         useAtrStop, atrStopMultiplier, atrProfitMultiplier,
@@ -706,12 +706,15 @@ namespace QjySDK.Stg
                 num = Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio);
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
+                {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
+                }
                 else
                     num = Math.Floor(num);
             }
 
-            return Math.Max(num, 0.001m);
+            return Math.Max(num, 0);
         }
 
         private void ResetState(State s)

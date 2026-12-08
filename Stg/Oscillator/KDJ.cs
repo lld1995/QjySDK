@@ -15,6 +15,8 @@ namespace QjySDK.Stg
     /// - K线上穿D线且J值从超卖区回升时做多
     /// - K线下穿D线且J值从超买区回落时做空
     /// - 支持金叉死叉、超买超卖区域过滤
+    /// 指标口径：通达信/同花顺的标准KDJ（见 CalcKdj）。
+    /// Skender 库里的 GetStoch 是SMA平滑的随机指标，不是KDJ，所以这里自行计算。
     /// </summary>
     public class KDJ : StgBase
     {
@@ -48,7 +50,7 @@ namespace QjySDK.Stg
 
             // 参数说明
             sd.ArgDescDic["kPeriod"] = new ArgDesc() { Text = "K周期", Explain = "RSV计算周期，通常为9", Type = "number" };
-            sd.ArgDescDic["dPeriod"] = new ArgDesc() { Text = "D周期", Explain = "D线平滑周期，通常为3", Type = "number" };
+            sd.ArgDescDic["dPeriod"] = new ArgDesc() { Text = "D周期", Explain = "K、D线的平滑周期(通达信SMA的N)，通常为3", Type = "number" };
             sd.ArgDescDic["jMultiplier"] = new ArgDesc() { Text = "J乘数", Explain = "J值计算乘数，J=3K-2D", Type = "number" };
             sd.ArgDescDic["overbought"] = new ArgDesc() { Text = "超买线", Explain = "超买区域阈值", Type = "number" };
             sd.ArgDescDic["oversold"] = new ArgDesc() { Text = "超卖线", Explain = "超卖区域阈值", Type = "number" };
@@ -104,22 +106,14 @@ namespace QjySDK.Stg
             int oversold = Convert.ToInt32(ArgDic["oversold"]);
 
             var q = tu.QuoteList.Last();
-            
-            // 计算KDJ指标
-            var stoch = tu.QuoteList.GetStoch(kPeriod, dPeriod, dPeriod).ToList();
-            var stoch1 = stoch[stoch.Count - 1];
-            var stoch2 = stoch[stoch.Count - 2];
 
-            if (stoch1.K == null || stoch1.D == null) return;
-            if (stoch2.K == null || stoch2.D == null) return;
+            // 计算KDJ指标（标准口径）
+            int jMultiplier = Convert.ToInt32(ArgDic["jMultiplier"]);
+            CalcKdj(tu.QuoteList, kPeriod, dPeriod, out var k2, out var d2, out var k1, out var d1);
+            if (!k1.HasValue || !d1.HasValue || !k2.HasValue || !d2.HasValue) return;
 
-            double k1 = stoch1.K.Value;
-            double d1 = stoch1.D.Value;
-            double j1 = 3 * k1 - 2 * d1;
-
-            double k2 = stoch2.K.Value;
-            double d2 = stoch2.D.Value;
-            double j2 = 3 * k2 - 2 * d2;
+            double j1 = jMultiplier * k1.Value - (jMultiplier - 1) * d1.Value;
+            double j2 = jMultiplier * k2.Value - (jMultiplier - 1) * d2.Value;
 
             // 绘制KDJ指标
             Plot("sub0", "K", PlotType.LINE, k1);
@@ -135,7 +129,14 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0;
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -191,14 +192,14 @@ namespace QjySDK.Stg
             if (s.Status == 0)
             {
                 // 空仓状态：寻找入场信号
-                if (buySignal && mode != 2)
+                if (buySignal && mode != 2 && num > 0)
                 {
                     s.Status = 1;
                     s.Num = num;
                     s.EntryPrice = q.Close;
                     Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                 }
-                else if (sellSignal && mode != 1)
+                else if (sellSignal && mode != 1 && num > 0)
                 {
                     s.Status = 2;
                     s.Num = num;
@@ -240,7 +241,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
 
                     // 判断是否反手做空
-                    if (sellSignal && mode != 1)
+                    if (sellSignal && mode != 1 && num > 0)
                     {
                         s.Status = 2;
                         s.Num = num;
@@ -289,7 +290,7 @@ namespace QjySDK.Stg
                     Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
 
                     // 判断是否反手做多
-                    if (buySignal && mode != 2)
+                    if (buySignal && mode != 2 && num > 0)
                     {
                         s.Status = 1;
                         s.Num = num;
@@ -303,6 +304,45 @@ namespace QjySDK.Stg
                         s.EntryPrice = 0;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// 标准KDJ（通达信/同花顺口径）：
+        ///   RSV = (收盘价 - N日内最低价) / (N日内最高价 - N日内最低价) * 100
+        ///   K = (RSV + (M-1)*上一根K) / M     即通达信 SMA(RSV,M,1)
+        ///   D = (K   + (M-1)*上一根D) / M     即通达信 SMA(K,M,1)
+        /// 第一根有RSV的K线上 K=D=RSV；N日内最高价等于最低价时RSV沿用上一根的值（首根取50）。
+        /// 输出最近两根的K、D值，数据不足时为null。
+        /// </summary>
+        private static void CalcKdj(List<SkQuote> quotes, int n, int m,
+            out double? kPrev, out double? dPrev, out double? k, out double? d)
+        {
+            kPrev = null;
+            dPrev = null;
+            k = null;
+            d = null;
+            if (n <= 0 || m <= 0 || quotes.Count < n) return;
+
+            double lastRsv = 50;
+            for (int i = n - 1; i < quotes.Count; i++)
+            {
+                decimal hh = quotes[i].High;
+                decimal ll = quotes[i].Low;
+                for (int j = i - n + 1; j < i; j++)
+                {
+                    if (quotes[j].High > hh) hh = quotes[j].High;
+                    if (quotes[j].Low < ll) ll = quotes[j].Low;
+                }
+
+                decimal range = hh - ll;
+                double rsv = range > 0 ? (double)((quotes[i].Close - ll) / range) * 100d : lastRsv;
+                lastRsv = rsv;
+
+                kPrev = k;
+                dPrev = d;
+                k = k == null ? rsv : (rsv + (m - 1) * k.Value) / m;
+                d = d == null ? k.Value : (k.Value + (m - 1) * d.Value) / m;
             }
         }
     }

@@ -205,6 +205,9 @@ K线数: {TotalBars}
         private static readonly FieldInfo _isConnectedField =
             typeof(SimpleTcpClient).GetField("_isConnected", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
+        private static readonly FieldInfo _rcChannelField =
+            typeof(SimpleTcpClient).GetField("_rcChannel", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
         /// <summary>
         /// 初始化策略用于测试：设置 ArgDic，用真实 Symbol 数据 resolve GetSymbol
         /// </summary>
@@ -277,6 +280,24 @@ K线数: {TotalBars}
             var copy = new List<RemoteTradeRecord>(rtr);
             rtr.Clear();
             return copy;
+        }
+
+        /// <summary>
+        /// 回放结束后关闭注入的 SimpleTcpClient：每次回放都会新建一个客户端，它自带一个消费线程，
+        /// 不关闭的话线程会一直留在进程里，成千上万次回放之后整个测试进程都会被拖慢。
+        /// 没有直接调 Close()：它每次都会往控制台打一行日志，逐次回放都打太多了；这里只把消息通道置为完成，消费线程读完就会退出。
+        /// </summary>
+        public static void StopClient(StgBase stg)
+        {
+            try
+            {
+                var stc = _stcField.GetValue(stg) as SimpleTcpClient;
+                if (stc == null) return;
+                ((dynamic)_rcChannelField.GetValue(stc)!).Writer.TryComplete();
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -518,7 +539,8 @@ K线数: {TotalBars}
         /// </summary>
         public static BacktestResult RunSingleSymbol(
             StgBase stg, string mktSymbol, List<SkQuote> quotes, Period period = Period.TIME_1D,
-            Dictionary<string, object> argOverrides = null)
+            Dictionary<string, object> argOverrides = null,
+            Action<int, List<RemoteTradeRecord>, List<Exception>> onBar = null)
         {
             var cts = StgTestHelper.InitForTest(stg, mktSymbol);
             StgTestHelper.ApplyArgs(stg, argOverrides);
@@ -536,6 +558,7 @@ K线数: {TotalBars}
                 for (int i = 0; i < quotes.Count; i++)
                 {
                     tu.QuoteList.Add(quotes[i]);
+                    var errors = new List<Exception>();
                     try
                     {
                         stg.OnBar(period, tu, true, null);
@@ -544,9 +567,13 @@ K线数: {TotalBars}
                     {
                         // 策略内部异常不中断回测，记录后继续
                         Console.WriteLine($"[OnBar] Bar {i} exception: {ex.Message}");
+                        errors.Add(ex);
                     }
 
-                    trades.AddRange(StgTestHelper.DrainTrades(stg));
+                    var barTrades = StgTestHelper.DrainTrades(stg);
+                    trades.AddRange(barTrades);
+                    // 逐根回调：供巡检类测试检查每根K线的成交与异常
+                    onBar?.Invoke(i, barTrades, errors);
                 }
 
                 var lastPrices = new Dictionary<string, decimal> { { mktSymbol, quotes.Last().Close } };
@@ -573,6 +600,7 @@ K线数: {TotalBars}
             finally
             {
                 cts.Cancel();
+                StgTestHelper.StopClient(stg);
             }
         }
 
@@ -581,14 +609,14 @@ K线数: {TotalBars}
         /// </summary>
         public static BacktestResult RunMultiSymbol(
             StgBase stg, Dictionary<string, List<SkQuote>> symbolQuotes,
-            Dictionary<string, object>? argOverrides = null)
+            Dictionary<string, object>? argOverrides = null,
+            Action<int, List<RemoteTradeRecord>, List<Exception>> onBar = null,
+            Period period = Period.TIME_1D)
         {
             var cts = StgTestHelper.InitForTest(stg, symbolQuotes.Keys.ToArray());
             StgTestHelper.ApplyArgs(stg, argOverrides);
             try
             {
-                var period = Period.TIME_1D;
-
                 // 构建 TableUnit 字典
                 var tuDict = new Dictionary<string, TableUnit>();
                 foreach (var kv in symbolQuotes)
@@ -622,6 +650,7 @@ K线数: {TotalBars}
                 for (int i = 0; i < sortedDates.Count; i++)
                 {
                     var date = sortedDates[i];
+                    var errors = new List<Exception>();
 
                     // 添加当日数据到所有 TableUnit
                     foreach (var kv in tuDict)
@@ -638,6 +667,7 @@ K线数: {TotalBars}
                     catch (Exception ex)
                     {
                         Console.WriteLine($"[OnGlobal] Bar {i} exception: {ex.Message}");
+                        errors.Add(ex);
                     }
 
                     // OnBar for each symbol
@@ -650,10 +680,13 @@ K线数: {TotalBars}
                         catch (Exception ex)
                         {
                             Console.WriteLine($"[OnBar] {kv.Key} Bar {i} exception: {ex.Message}");
+                            errors.Add(ex);
                         }
                     }
 
-                    trades.AddRange(StgTestHelper.DrainTrades(stg));
+                    var barTrades = StgTestHelper.DrainTrades(stg);
+                    trades.AddRange(barTrades);
+                    onBar?.Invoke(i, barTrades, errors);
                 }
 
                 var lastPrices = symbolQuotes.ToDictionary(kv => kv.Key, kv => kv.Value.Last().Close);
@@ -670,6 +703,7 @@ K线数: {TotalBars}
             finally
             {
                 cts.Cancel();
+                StgTestHelper.StopClient(stg);
             }
         }
 

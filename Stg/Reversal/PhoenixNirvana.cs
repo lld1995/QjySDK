@@ -434,15 +434,16 @@ namespace QjySDK.Stg
                     if (tu.QuoteList[i].Low < chLow) chLow = tu.QuoteList[i].Low;
                     if (tu.QuoteList[i].High > chHigh) chHigh = tu.QuoteList[i].High;
                 }
-                rawBreachLong = mode != 2 && q.Close < chLow;
-                rawBreachShort = mode != 1 && q.Close > chHigh;
+                // 信号不受 mode 限制：反向信号还要用于削减对向持仓，mode 只在开仓处生效
+                rawBreachLong = q.Close < chLow;
+                rawBreachShort = q.Close > chHigh;
                 if (rawBreachLong && rawBreachShort) { rawBreachLong = false; rawBreachShort = false; }
             }
 
             // 狙击引擎（位置门槛+共振分+收盘确认+制度门控）
-            bool rawSniperLong = regimeOk && bandWidthOk && mode != 2
+            bool rawSniperLong = regimeOk && bandWidthOk
                 && z <= -ZGate && bullScore >= minScore && q.Close > prevQ.Close;
-            bool rawSniperShort = regimeOk && bandWidthOk && mode != 1
+            bool rawSniperShort = regimeOk && bandWidthOk
                 && z >= ZGate && bearScore >= minScore && q.Close < prevQ.Close;
             if (rawSniperLong && rawSniperShort)
             {
@@ -461,9 +462,9 @@ namespace QjySDK.Stg
                 bool trendLongOk = pulseTrendEma == null || q.Close > pulseTrendEma.Value;
                 bool trendShortOk = pulseTrendEma == null || q.Close < pulseTrendEma.Value;
 
-                rawPulseLong = mode != 2 && trendLongOk
+                rawPulseLong = trendLongOk
                     && (pulseMode == 1 ? rsiLongOk && ibsLongOk : rsiLongOk || ibsLongOk);
-                rawPulseShort = mode != 1 && trendShortOk
+                rawPulseShort = trendShortOk
                     && (pulseMode == 1 ? rsiShortOk && ibsShortOk : rsiShortOk || ibsShortOk);
                 if (rawPulseLong && rawPulseShort) { rawPulseLong = false; rawPulseShort = false; }
             }
@@ -503,6 +504,10 @@ namespace QjySDK.Stg
 
                     // 净额化守卫：对向仓位尚未削完时不开新仓（先抵消，再决定是否开仓）
                     if (isLong ? sShort.Status != 0 : sLong.Status != 0) return;
+
+                    // 单向模式(mode)只限制开仓方向：禁止方向的信号不在这里开新仓，但仍参与上面的“净额化”去削减对向持仓，
+                    // 否则单向模式下亏损挂起的仓位永远等不到反向信号来平
+                    if (mode == (isLong ? 2 : 1)) return;
 
                     // ===== 入场（优先级：狙击 > 脉冲 > 破位）=====
                     if (isLong ? rawSniperLong : rawSniperShort)
@@ -587,7 +592,7 @@ namespace QjySDK.Stg
             if (sigLong && sShort.Status != 0) NetReduce(sShort, tu, q, false, period, sendMode);
             if (sigShort && sLong.Status != 0) NetReduce(sLong, tu, q, true, period, sendMode);
 
-            // 多头槽与空头槽各跑一遍：一侧挂起绝不屏蔽另一侧的信号（mode方向锁已在raw信号中生效）
+            // 多头槽与空头槽各跑一遍：一侧挂起绝不屏蔽另一侧的信号（mode方向锁在开仓处生效，信号本身不受限）
             ProcessSide(sLong, true);
             ProcessSide(sShort, false);
         }

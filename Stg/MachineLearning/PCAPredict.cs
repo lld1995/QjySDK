@@ -688,7 +688,14 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0; // scale无效时置0，避免除零
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -721,7 +728,7 @@ else if (s.BlockedDir == 2 && signal >= 0)
                     }
 
                     // 空仓：根据信号入场（被封锁方向禁止开仓）
-                    if (signal > pc1Threshold && mode != 2 && isNormalMarket && s.BlockedDir != 1)
+                    if (signal > pc1Threshold && mode != 2 && isNormalMarket && s.BlockedDir != 1 && num > 0)
                 {
                     // 看多信号
                     s.Status = 1;
@@ -735,7 +742,7 @@ else if (s.BlockedDir == 2 && signal >= 0)
                     Plot("main", "stopLoss", PlotType.LINE, (double)s.StopLoss);
                     Plot("main", "takeProfit", PlotType.LINE, (double)s.TakeProfit);
                 }
-                    else if (signal < -pc1Threshold && mode != 1 && isNormalMarket && s.BlockedDir != 2)
+                    else if (signal < -pc1Threshold && mode != 1 && isNormalMarket && s.BlockedDir != 2 && num > 0)
                 {
                     // 看空信号
                     s.Status = 2;

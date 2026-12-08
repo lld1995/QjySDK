@@ -117,7 +117,8 @@ namespace QjySDK.Stg
                         num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                         if (sym.symbol_type == (int)SymbolType.COIN)
                         {
-                            num = (int)(num * sym.scale) / (decimal)sym.scale;
+                            // scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+                            num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                         }
                         else
                         {
@@ -139,14 +140,15 @@ namespace QjySDK.Stg
 
 					if (s.Status == 0)
 					{
-						if (kdj2.J < kdj1.J && kdj2.J<kdj3.J && mode!=2 && kdj2.J < lowJ)
+						// 买不起一手(num<=0)时不建仓
+						if (kdj2.J < kdj1.J && kdj2.J<kdj3.J && mode!=2 && kdj2.J < lowJ && num > 0)
 						{
                             s.Status = 1;
                             s.Num = num;
                             s.LossPrice = (100 - lossRate) / 100 * q.Close;
                             Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period,sendMode);
                         }
-						if (kdj2.J > kdj1.J && kdj2.J > kdj3.J && mode != 1 && kdj2.J > highJ)
+						if (kdj2.J > kdj1.J && kdj2.J > kdj3.J && mode != 1 && kdj2.J > highJ && num > 0)
 						{
                             s.Status = 2;
                             s.Num = num;
@@ -167,7 +169,7 @@ namespace QjySDK.Stg
                         {
                             var oriNum = s.Num;
                             Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
-                            if (mode != 1)
+                            if (mode != 1 && num > 0)
                             {
                                 s.Status = 2;
                                 s.Num = num;
@@ -194,7 +196,7 @@ namespace QjySDK.Stg
                         {
                             var oriNum = s.Num;
                             Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
-                            if (mode != 2)
+                            if (mode != 2 && num > 0)
                             {
                                 s.Status = 1;
                                 s.Num = num;

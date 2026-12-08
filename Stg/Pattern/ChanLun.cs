@@ -2159,7 +2159,10 @@ namespace QjySDK.Stg
 				num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 				if (sym.symbol_type == (int)SymbolType.COIN)
 				{
-					num = (int)(num * sym.scale) / (decimal)sym.scale;
+					if (sym.scale <= 0)
+						num = 0;  // 防止除零
+					else
+						num = (int)(num * sym.scale) / (decimal)sym.scale;
 				}
 				else
 				{
@@ -2373,7 +2376,7 @@ namespace QjySDK.Stg
 					s.EntryBSPointType = null;
 				}
 
-				if (s.Status == 0 && mode != 2)
+				if (s.Status == 0 && mode != 2 && num > 0)
 				{
 					s.Status = 1;
 					s.Num = num;
@@ -2402,7 +2405,7 @@ namespace QjySDK.Stg
 					s.EntryBSPointType = null;
 				}
 
-				if (s.Status == 0 && mode != 1)
+				if (s.Status == 0 && mode != 1 && num > 0)
 				{
 					s.Status = 2;
 					s.Num = num;

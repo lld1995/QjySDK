@@ -209,7 +209,8 @@ namespace QjySDK.Stg
 						num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 						if (sym.symbol_type == (int)SymbolType.COIN)
 						{
-							num = (int)(num * sym.scale) / (decimal)sym.scale;
+							// scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+							num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
 						}
 						else
 						{
@@ -245,7 +246,7 @@ namespace QjySDK.Stg
 
 
 							if (l1.Low < l2.Low && rl1.Rsi > rl2.Rsi && mode != 2
-								&& li1 > s.BlockedBullPivotIndex)
+								&& li1 > s.BlockedBullPivotIndex && num > 0)
 							{
 								s.Status = 1;
 								s.Num = num;
@@ -267,7 +268,7 @@ namespace QjySDK.Stg
 							var rh2 = rsi[rhi2];
 
 							if (h1.High > h2.High && rh1.Rsi < rh2.Rsi && mode != 1
-								&& hi1 > s.BlockedBearPivotIndex)
+								&& hi1 > s.BlockedBearPivotIndex && num > 0)
 							{
 								s.Status = 2;
 								s.Num = num;
@@ -313,7 +314,7 @@ namespace QjySDK.Stg
 								s.EntryBullPivotIndex = -1; // 退出多头
 
 								// 反向开空：需 hi1 严格新于已封锁的顶背离 pivot
-								if (mode != 1 && hi1 > s.BlockedBearPivotIndex)
+								if (mode != 1 && hi1 > s.BlockedBearPivotIndex && num > 0)
 								{
 									s.Status = 2;
 									s.Num = num;
@@ -364,7 +365,7 @@ namespace QjySDK.Stg
 								s.EntryBearPivotIndex = -1; // 退出空头
 
 								// 反向开多：需 li1 严格新于已封锁的底背离 pivot
-								if (mode != 2 && li1 > s.BlockedBullPivotIndex)
+								if (mode != 2 && li1 > s.BlockedBullPivotIndex && num > 0)
 								{
 									s.Status = 1;
 									s.Num = num;

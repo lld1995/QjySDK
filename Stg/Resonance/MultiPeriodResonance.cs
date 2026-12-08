@@ -774,6 +774,15 @@ namespace QjySDK.Stg
             }
 
             var num = baseNum * positionScale;
+            // 按共振强度放大/缩小后，必须按品种的最小下单单位重新取整，避免发出非整数手
+            if (num > 0)
+            {
+                var sizeSym = GetSymbol(tu.MktSymbol);
+                if (sizeSym.symbol_type == (int)SymbolType.COIN)
+                    num = sizeSym.scale > 0 ? Math.Floor(num * sizeSym.scale) / (decimal)sizeSym.scale : 0;
+                else
+                    num = Math.Floor(num);
+            }
 
             // 信号确认逻辑
             bool buySignal = resonanceScore >= resonanceThreshold && atrFilterPassed;
@@ -873,6 +882,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -881,7 +891,7 @@ namespace QjySDK.Stg
                 }
             }
 
-            return Math.Max(0.001m, num);
+            return Math.Max(num, 0);
         }
 
         /// <summary>
@@ -896,8 +906,8 @@ namespace QjySDK.Stg
 
             if (state.Status == 0)
             {
-                // 空仓状态
-                if (confirmedBuy && mode != 2)
+                // 空仓状态（买不起一手(num<=0)时不建仓）
+                if (confirmedBuy && mode != 2 && num > 0)
                 {
                     // 开多
                     state.Status = 1;
@@ -922,7 +932,7 @@ namespace QjySDK.Stg
 
                     Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                 }
-                else if (confirmedSell && mode != 1)
+                else if (confirmedSell && mode != 1 && num > 0)
                 {
                     // 开空
                     state.Status = 2;
@@ -994,8 +1004,8 @@ namespace QjySDK.Stg
                     var oriNum = state.Num;
                     Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
 
-                    // 如果是反向信号且允许做空，则反手
-                    if (exitReason == "ReverseSignal" && mode != 1)
+                    // 如果是反向信号且允许做空，则反手（买不起一手(num<=0)时不反手）
+                    if (exitReason == "ReverseSignal" && mode != 1 && num > 0)
                     {
                         state.Status = 2;
                         state.Num = num;
@@ -1071,8 +1081,8 @@ namespace QjySDK.Stg
                     var oriNum = state.Num;
                     Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
 
-                    // 如果是反向信号且允许做多，则反手
-                    if (exitReason == "ReverseSignal" && mode != 2)
+                    // 如果是反向信号且允许做多，则反手（买不起一手(num<=0)时不反手）
+                    if (exitReason == "ReverseSignal" && mode != 2 && num > 0)
                     {
                         state.Status = 1;
                         state.Num = num;

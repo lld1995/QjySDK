@@ -360,9 +360,9 @@ namespace QjySDK.Stg
 
             // 入场逻辑
             // 做多条件：红三兵 + MACD多头信号
-            if (threeRedSoldiers && macdBullish && mode != 2)
+            if (threeRedSoldiers && macdBullish)
             {
-                // 如果有空仓，先平仓
+                // 如果有空仓，先平仓（仅做多模式下不开多，但买入信号照样要平空）
                 if (state.Position < 0)
                 {
                     Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
@@ -370,8 +370,8 @@ namespace QjySDK.Stg
                     state.Num = 0;
                 }
 
-                // 开多仓
-                if (state.Position == 0)
+                // 开多仓（仅做空模式不开多）
+                if (mode != 2 && state.Position == 0 && lots > 0) // 买不起一手(lots<=0)时不建仓
                 {
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, lots, period, sendMode);
                     state.Position = 1;
@@ -382,9 +382,9 @@ namespace QjySDK.Stg
                 }
             }
             // 做空条件：绿三兵 + MACD空头信号
-            else if (threeBlackCrows && macdBearish && mode != 1)
+            else if (threeBlackCrows && macdBearish)
             {
-                // 如果有多仓，先平仓
+                // 如果有多仓，先平仓（仅做空模式下不开空，但卖出信号照样要平多）
                 if (state.Position > 0)
                 {
                     Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, currentPrice, state.Num, period, sendMode);
@@ -393,7 +393,7 @@ namespace QjySDK.Stg
                 }
 
                 // 开空仓（双向或仅做空模式）
-                if (state.Position == 0 && mode != 1)
+                if (mode != 1 && state.Position == 0 && lots > 0) // 买不起一手(lots<=0)时不建仓
                 {
                     Trade(tu.MktSymbol, OrderType.SELL, currentPrice, lots, period, sendMode);
                     state.Position = -1;
@@ -560,6 +560,7 @@ namespace QjySDK.Stg
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else

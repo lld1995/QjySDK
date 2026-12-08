@@ -135,10 +135,14 @@ namespace QjySDK.Stg
 				var sym = GetSymbol(tu.MktSymbol);
 				var num = Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio);
 				if (sym.symbol_type == (int)SymbolType.COIN)
+				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
+				}
 				else
 					num = (int)num;
-				return Math.Max(num, 0.001m);
+				// 买不起一个最小交易单位时返回0，由调用方跳过入场（不能兜底成0.001手的畸形单）
+				return Math.Max(num, 0);
 			}
 			return Convert.ToDecimal(ArgDic["lots"]);
 		}
@@ -222,7 +226,8 @@ namespace QjySDK.Stg
 
 			if (!s.InPosition)
 			{
-				// 首次入场
+				// 首次入场（买不起一手时不入场）
+				if (baseLots <= 0) return;
 				decimal lots = baseLots;
 				s.InPosition = true;
 				s.FirstEntryPrice = q.Close;
@@ -279,21 +284,27 @@ namespace QjySDK.Stg
 						return;
 					}
 
-					// 加仓：价格触及下一层网格
-					if (q.Close <= s.NextGridPrice && s.Layers.Count < maxLayers)
+					// 加仓：价格触及下一层网格（Layers 含首次入场，所以已加仓次数 = Layers.Count - 1）
+					if (q.Close <= s.NextGridPrice && s.Layers.Count - 1 < maxLayers)
 					{
 						int layerIdx = s.Layers.Count;
 						decimal lots = baseLots * (decimal)Math.Pow(multiplier, layerIdx);
 						var sym = GetSymbol(tu.MktSymbol);
 						if (sym.symbol_type == (int)SymbolType.COIN)
-							lots = (int)(lots * sym.scale) / (decimal)sym.scale;
+						{
+							// scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+							lots = sym.scale <= 0 ? 0 : (int)(lots * sym.scale) / (decimal)sym.scale;
+						}
 						else
 							lots = (int)lots;
-						lots = Math.Max(lots, 0.001m);
 
-						AddLayer(s, q.Close, lots);
-						Trade(tu.MktSymbol, OrderType.BUY, q.Close, lots, period, sendMode);
-						s.NextGridPrice = q.Close * (1 - gridPctRatio);
+						// 不足一个最小交易单位时不加仓，留到后续K线再判断
+						if (lots > 0)
+						{
+							AddLayer(s, q.Close, lots);
+							Trade(tu.MktSymbol, OrderType.BUY, q.Close, lots, period, sendMode);
+							s.NextGridPrice = q.Close * (1 - gridPctRatio);
+						}
 					}
 				}
 				else
@@ -320,21 +331,27 @@ namespace QjySDK.Stg
 						return;
 					}
 
-					// 加仓
-					if (q.Close >= s.NextGridPrice && s.Layers.Count < maxLayers)
+					// 加仓：价格触及下一层网格（Layers 含首次入场，所以已加仓次数 = Layers.Count - 1）
+					if (q.Close >= s.NextGridPrice && s.Layers.Count - 1 < maxLayers)
 					{
 						int layerIdx = s.Layers.Count;
 						decimal lots = baseLots * (decimal)Math.Pow(multiplier, layerIdx);
 						var sym = GetSymbol(tu.MktSymbol);
 						if (sym.symbol_type == (int)SymbolType.COIN)
-							lots = (int)(lots * sym.scale) / (decimal)sym.scale;
+						{
+							// scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+							lots = sym.scale <= 0 ? 0 : (int)(lots * sym.scale) / (decimal)sym.scale;
+						}
 						else
 							lots = (int)lots;
-						lots = Math.Max(lots, 0.001m);
 
-						AddLayer(s, q.Close, lots);
-						Trade(tu.MktSymbol, OrderType.SELL, q.Close, lots, period, sendMode);
-						s.NextGridPrice = q.Close * (1 + gridPctRatio);
+						// 不足一个最小交易单位时不加仓，留到后续K线再判断
+						if (lots > 0)
+						{
+							AddLayer(s, q.Close, lots);
+							Trade(tu.MktSymbol, OrderType.SELL, q.Close, lots, period, sendMode);
+							s.NextGridPrice = q.Close * (1 + gridPctRatio);
+						}
 					}
 				}
 			}

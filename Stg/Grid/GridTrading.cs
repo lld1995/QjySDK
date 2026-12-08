@@ -91,6 +91,8 @@ namespace QjySDK.Stg
 			public decimal Price { get; set; }
 			public int Level { get; set; }
 			public bool IsBought { get; set; }
+			// 该格实际买入(卖空)的手数，卖出(买回)时按它平仓，不按现价重算
+			public decimal Lots { get; set; }
 		}
 
 		private class State
@@ -151,6 +153,7 @@ namespace QjySDK.Stg
 				num = (Convert.ToDecimal(ArgDic["money"]) / (currentPrice * sym.multiplier * sym.margin_ratio));
 				if (sym.symbol_type == (int)SymbolType.COIN)
 				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
 				}
 				else
@@ -159,6 +162,13 @@ namespace QjySDK.Stg
 				}
 			}
 			return num;
+		}
+
+		/// <summary>持仓相对基准价的不利偏离%：做多网格看跌破，做空网格看涨破</summary>
+		private static decimal AdverseDeviation(decimal price, decimal basePrice, bool isLong)
+		{
+			if (basePrice <= 0) return 0;
+			return isLong ? (basePrice - price) / basePrice * 100m : (price - basePrice) / basePrice * 100m;
 		}
 
 		public override void OnBar(Period period, TableUnit tu, bool isFinal, SkQuote tq)
@@ -175,6 +185,7 @@ namespace QjySDK.Stg
 			var q2 = tu.QuoteList[tu.QuoteList.Count - 2];
 
 			int mode = ArgDic.ContainsKey("mode") ? Convert.ToInt32(ArgDic["mode"]) : 1;
+			bool isLong = mode != 2;
 			decimal gridPercent = Convert.ToDecimal(ArgDic["gridPercent"]);
 			int gridCount = Convert.ToInt32(ArgDic["gridCount"]);
 			int sendMode = Convert.ToInt32(ArgDic["sendMode"]);
@@ -203,7 +214,8 @@ namespace QjySDK.Stg
 				if (s.StoppedBasePrice <= 0) s.StoppedBasePrice = s.BasePrice;
 				if (s.StoppedBasePrice > 0)
 				{
-					decimal resetDeviation = Math.Abs(q.Close - s.StoppedBasePrice) / s.StoppedBasePrice * 100m;
+					// 与止损同向：做多网格要等价格回到旧基准价下方一个止损幅度以内
+					decimal resetDeviation = AdverseDeviation(q.Close, s.StoppedBasePrice, isLong);
 					if (resetDeviation >= stopLossPercent) return;
 				}
 				s.CooldownRemaining--;
@@ -226,8 +238,9 @@ namespace QjySDK.Stg
 				InitializeGrid(s, basePrice, gridPercent, gridCount);
 			}
 
-			// 如果网格间距变化超过20%，重新初始化网格
-			if (dynamicGrid == 1 && s.LastGridPercent > 0)
+			// 网格间距变化超过20%时重建网格。重建会清空持仓记账，所以只在空仓时重建，
+			// 避免持仓中途丢失已买格子，造成真实持仓不再被止损/重置管理（漏仓）
+			if (dynamicGrid == 1 && s.LastGridPercent > 0 && s.TotalPosition == 0)
 			{
 				decimal percentChange = Math.Abs(gridPercent - s.LastGridPercent) / s.LastGridPercent;
 				if (percentChange > 0.2m)
@@ -236,10 +249,11 @@ namespace QjySDK.Stg
 				}
 			}
 
-			// 止损检查：价格偏离基准超过止损百分比，全部平仓
+			// 止损检查：价格向不利方向偏离基准超过止损百分比，全部平仓
+			// （做多网格只在跌破时止损，做空网格只在涨破时止损；顺势方向的偏离不算止损）
 			if (useStopLoss == 1 && s.TotalPosition != 0)
 			{
-				decimal deviation = Math.Abs(q.Close - s.BasePrice) / s.BasePrice * 100m;
+				decimal deviation = AdverseDeviation(q.Close, s.BasePrice, isLong);
 				if (deviation >= stopLossPercent)
 				{
 					if (s.TotalPosition > 0)
@@ -293,66 +307,72 @@ namespace QjySDK.Stg
 			if (mode != 2)
 			{
 				// 做多网格：逢跌买入，逢涨平仓
-				foreach (var gl in s.GridLevels.OrderBy(x => x.Level))
-				{
-					// 价格从上向下穿越网格线 - 买入
-					if (!gl.IsBought && q2.Close > gl.Price && q.Close <= gl.Price)
+					foreach (var gl in s.GridLevels.OrderBy(x => x.Level))
 					{
-						Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
-						gl.IsBought = true;
-						s.TotalPosition += num;
-						s.CurrentLevel = gl.Level;
-					}
-					// 价格从下向上穿越网格线 - 平掉下方最高已买入网格的仓位
-					else if (q2.Close < gl.Price && q.Close >= gl.Price && s.TotalPosition > 0)
-					{
-						var highestBoughtBelow = s.GridLevels
-							.Where(x => x.IsBought && x.Level < gl.Level)
-							.OrderByDescending(x => x.Level)
-							.FirstOrDefault();
-
-						if (highestBoughtBelow != null)
+						// 价格从上向下穿越网格线 - 买入（买不起一手时不建仓，避免0手下单还把该格记成已买）
+						if (!gl.IsBought && q2.Close > gl.Price && q.Close <= gl.Price && num > 0)
 						{
-							var sellNum = Math.Min(num, s.TotalPosition);
-							Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, currentPrice, sellNum, period, sendMode);
-							highestBoughtBelow.IsBought = false;
-							s.TotalPosition -= sellNum;
+							Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
+							gl.IsBought = true;
+							gl.Lots = num;
+							s.TotalPosition += num;
 							s.CurrentLevel = gl.Level;
 						}
+						// 价格从下向上穿越网格线 - 平掉下方最高已买入网格的仓位（卖出该格实际买入的手数）
+						else if (q2.Close < gl.Price && q.Close >= gl.Price && s.TotalPosition > 0)
+						{
+							var highestBoughtBelow = s.GridLevels
+								.Where(x => x.IsBought && x.Level < gl.Level)
+								.OrderByDescending(x => x.Level)
+								.FirstOrDefault();
+
+							if (highestBoughtBelow != null)
+							{
+								var sellNum = Math.Min(highestBoughtBelow.Lots, s.TotalPosition);
+								if (sellNum > 0)
+									Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, currentPrice, sellNum, period, sendMode);
+								highestBoughtBelow.IsBought = false;
+								highestBoughtBelow.Lots = 0;
+								s.TotalPosition -= sellNum;
+								s.CurrentLevel = gl.Level;
+							}
+						}
 					}
-				}
 			}
 			else
 			{
 				// 做空网格：逢涨卖空，逢跌买回（IsBought 此处表示该格已卖空）
-				foreach (var gl in s.GridLevels.OrderByDescending(x => x.Level))
-				{
-					// 价格从下向上穿越网格线 - 卖空
-					if (!gl.IsBought && q2.Close < gl.Price && q.Close >= gl.Price)
+					foreach (var gl in s.GridLevels.OrderByDescending(x => x.Level))
 					{
-						Trade(tu.MktSymbol, OrderType.SELL, currentPrice, num, period, sendMode);
-						gl.IsBought = true;
-						s.TotalPosition -= num;
-						s.CurrentLevel = gl.Level;
-					}
-					// 价格从上向下穿越网格线 - 平掉上方最低已卖空网格的仓位
-					else if (q2.Close > gl.Price && q.Close <= gl.Price && s.TotalPosition < 0)
-					{
-						var lowestSoldAbove = s.GridLevels
-							.Where(x => x.IsBought && x.Level > gl.Level)
-							.OrderBy(x => x.Level)
-							.FirstOrDefault();
-
-						if (lowestSoldAbove != null)
+						// 价格从下向上穿越网格线 - 卖空（买不起一手时不建仓）
+						if (!gl.IsBought && q2.Close < gl.Price && q.Close >= gl.Price && num > 0)
 						{
-							var coverNum = Math.Min(num, Math.Abs(s.TotalPosition));
-							Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, currentPrice, coverNum, period, sendMode);
-							lowestSoldAbove.IsBought = false;
-							s.TotalPosition += coverNum;
+							Trade(tu.MktSymbol, OrderType.SELL, currentPrice, num, period, sendMode);
+							gl.IsBought = true;
+							gl.Lots = num;
+							s.TotalPosition -= num;
 							s.CurrentLevel = gl.Level;
 						}
+						// 价格从上向下穿越网格线 - 平掉上方最低已卖空网格的仓位（买回该格实际卖出的手数）
+						else if (q2.Close > gl.Price && q.Close <= gl.Price && s.TotalPosition < 0)
+						{
+							var lowestSoldAbove = s.GridLevels
+								.Where(x => x.IsBought && x.Level > gl.Level)
+								.OrderBy(x => x.Level)
+								.FirstOrDefault();
+
+							if (lowestSoldAbove != null)
+							{
+								var coverNum = Math.Min(lowestSoldAbove.Lots, Math.Abs(s.TotalPosition));
+								if (coverNum > 0)
+									Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, currentPrice, coverNum, period, sendMode);
+								lowestSoldAbove.IsBought = false;
+								lowestSoldAbove.Lots = 0;
+								s.TotalPosition += coverNum;
+								s.CurrentLevel = gl.Level;
+							}
+						}
 					}
-				}
 			}
 
 			// 绘制当前持仓

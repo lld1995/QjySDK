@@ -879,7 +879,14 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0; // scale无效时置0，避免除零
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -898,7 +905,14 @@ namespace QjySDK.Stg
                 num = (decimal)(kellyFraction * (double)(Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio)));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0; // scale无效时置0，避免除零
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -952,7 +966,7 @@ namespace QjySDK.Stg
                     }
 
                     // 空仓：寻找入场信号（被封锁方向禁止开仓）
-                    if (longSignal && atrVal > 0 && state.BlockedDir != 1)
+                    if (longSignal && atrVal > 0 && state.BlockedDir != 1 && num > 0)
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -979,7 +993,7 @@ namespace QjySDK.Stg
 
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                    else if (shortSignal && atrVal > 0 && state.BlockedDir != 2)
+                    else if (shortSignal && atrVal > 0 && state.BlockedDir != 2 && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;

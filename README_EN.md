@@ -85,15 +85,21 @@ The SDK includes a rich set of quantitative trading strategies, categorized as f
 |--------------|------|-------------|
 | Aberration Channel Breakout | `Aberration.cs` | Classic trend following system based on Keltner Channel, long on upper breakout, short on lower breakout |
 | Andromeda Trend Strategy | `Andromeda.cs` | Multi-EMA + momentum + volatility filter for medium-long term trend following |
-| Bollinger Bands Breakout | `Boll.cs` | Standard Bollinger Bands trading strategy, long on upper breakout, short on lower breakout, close at middle band |
+| BBI Strategy | `BBI.cs` | Standard BBI (bull-bear boundary) strategy, long on close crossing above BBI, short on crossing below, optional BBI direction filter |
+| DMI Strategy | `DMI.cs` | Standard DMI strategy, long on PDI crossing above MDI, short on crossing below, optional ADX strengthening filter |
+| DMA Strategy | `DMA.cs` | Standard DMA strategy, DIF/DIFMA crossover or DIF zero-line cross (TDX defaults 10/50/10) |
+| Ichimoku Strategy | `Ichimoku.cs` | Standard Ichimoku strategy, Tenkan/Kijun cross, Kumo breakout, or cross with price outside the Kumo |
+| SAR Strategy | `SAR.cs` | Standard Parabolic SAR strategy, long when SAR flips below price, short when it flips above |
+| SuperTrend Strategy | `SuperTrend.cs` | Standard SuperTrend strategy, long when price closes above the line, short when below |
+| TRIX Strategy | `TRIX.cs` | Standard TRIX strategy, TRIX/signal line crossover or zero-line cross |
 | Donchian ATR | `DonchianATR.cs` | Donchian Channel breakout + ATR pyramid position sizing |
 | Donchian Channel | `DonchianChannel.cs` | Classic Donchian Channel breakout, long on N-day high breakout, short on N-day low breakout |
 | Dual Thrust Strategy | `DualThrust.cs` | Classic intraday breakout system, calculates dynamic breakout range based on previous N days |
 | EMA + ADX Trend | `EMA_ADX.cs` | Holy Grail strategy, enter on pullback to EMA in strong trends |
 | EMA + ADX + DI Trend | `EMA_ADX_DI.cs` | DI crossover + EMA trend filter + ADX strength confirmation |
-| EMA Standard Strategy | `EMA_Standard.cs` | Fast/slow EMA crossover system with trend filter and stop loss/take profit |
+| EMA Strategy | `EMA.cs` | Fast/slow EMA crossover system with trend filter and stop loss/take profit |
 | Moving Average Cross | `MACross.cs` | Classic dual moving average golden/death cross strategy |
-| MACD Standard Strategy | `MACDStandard.cs` | Classic MACD golden/death cross system, EMA-based trend following |
+| MACD Strategy | `MACD.cs` | Classic MACD golden/death cross system, EMA-based trend following |
 | MACD + Fourier | `MACD_Fourier.cs` | MACD + Fourier transform cycle analysis, FFT noise filtering for trend confirmation |
 | Momentum Breakout | `MomentumBreakout.cs` | MACD + RSI + Volume + ADX multi-confirmation momentum breakout |
 | RUMI Strategy | `RUMI.cs` | Relative momentum indicator system combining momentum, trend and volatility |
@@ -103,10 +109,28 @@ The SDK includes a rich set of quantitative trading strategies, categorized as f
 #### ![](images/icons/oscillator.svg) Oscillator (Oscillator)
 | Strategy Name | File | Description |
 |--------------|------|-------------|
-| KDJ Strategy | `KDJ.cs` | Standard KDJ trading, K/D golden/death cross + overbought/oversold filter |
+| Bollinger Bands Breakout | `BOLL.cs` | Standard Bollinger Bands trading strategy, long on upper breakout, short on lower breakout, close at middle band |
+| KDJ Strategy | `KDJ.cs` | Standard KDJ trading (TDX formula), K/D golden/death cross + overbought/oversold filter + J-line extreme reversal |
 | KDJ + Volume | `KDJV.cs` | KDJ indicator with volume confirmation |
 | KDJ + ATR | `KDJ_ATR.cs` | KDJ signals + ATR dynamic stop loss/take profit |
 | KDJ + SMA | `KDJ_SMA.cs` | KDJ signals + SMA trend filter |
+| CCI Strategy | `CCI.cs` | Standard CCI strategy, trend breakout of +/-100 or overbought/oversold reversal |
+| Stochastic Strategy | `Stochastic.cs` | Standard Stochastic (KD) strategy, %K/%D cross, zone-filtered cross, or leaving overbought/oversold zones |
+| WR Strategy | `WR.cs` | Standard Williams %R strategy (TDX 0-100 convention), long on leaving the oversold zone, short on leaving the overbought zone, or midline cross |
+| UOS Strategy | `UOS.cs` | Standard Ultimate Oscillator strategy, long on UOS crossing above 35, short on crossing below 70, or MA cross |
+| StochRSI Strategy | `StochRSI.cs` | Standard Stochastic RSI strategy, StochRSI/signal cross, optionally within overbought/oversold zones |
+| ROC Strategy | `ROC.cs` | Standard Rate of Change strategy, zero-line cross or MA cross |
+| BIAS Strategy | `BIAS.cs` | Standard BIAS (deviation rate) strategy, long on excessive negative deviation, short on excessive positive deviation, or zero-line cross |
+| MTM Strategy | `MTM.cs` | Standard Momentum strategy, MTM/MA cross or zero-line cross (TDX defaults 12/6) |
+| PSY Strategy | `PSY.cs` | Standard Psychological Line strategy, long on PSY crossing above 25, short on crossing below 75, or MA cross |
+| OBV Strategy | `OBV.cs` | Standard On Balance Volume strategy, OBV/MA cross or N-day high/low breakout |
+| MFI Strategy | `MFI.cs` | Standard Money Flow Index strategy, long on MFI crossing above 20, short on crossing below 80, or midline cross |
+| VR Strategy | `VR.cs` | Standard Volume Ratio strategy, long on VR crossing above 40, short on crossing below 160, or MA cross |
+| ARBR Strategy | `ARBR.cs` | Standard ARBR strategy, long as AR or BR leaves the low zone, short as it leaves the overheated zone |
+| CR Strategy | `CR.cs` | Standard CR strategy, long on CR crossing above 40, short on crossing below 300, or MA cross |
+| EMV Strategy | `EMV.cs` | Standard Ease of Movement strategy, EMV/MA cross or zero-line cross |
+| VOL Strategy | `VOL.cs` | Standard volume price-action strategy, volume breakout of N-day high/low, or volume MA cross with price direction |
+| VWAP Strategy | `VWAP.cs` | Standard VWAP strategy, session-anchored intraday and rolling on daily and longer periods, price crossing VWAP or band mean reversion |
 | RSI Strategy | `RSI.cs` | Standard RSI trading, supports overbought/oversold reversal, midline cross, dual RSI cross |
 | RSI + Fourier | `RSI_Fourier.cs` | RSI + Fourier transform, long at cycle bottom oversold, short at top overbought |
 | WR + Fourier | `WR_Fourier.cs` | Williams %R + Fourier transform, WR overbought/oversold with FFT cycle prediction |
@@ -176,6 +200,7 @@ The SDK includes a rich set of quantitative trading strategies, categorized as f
 #### ![](images/icons/volatility.svg) Volatility Strategies (Volatility)
 | Strategy Name | File | Description |
 |--------------|------|-------------|
+| ATR Strategy | `ATR.cs` | Standard ATR strategy, volatility breakout (close moves more than N x ATR vs previous close) or ATR channel breakout |
 | Volatility Breakout | `VolatilityBreakout.cs` | Bollinger Band Width Squeeze detection + ATR expansion confirmation, enters on trend when volatility expands sharply from low levels |
 | Volatility Mean Reversion | `VolatilityMeanReversion.cs` | Trading based on historical volatility percentile ranking, contrarian mean reversion at high volatility, breakout at low volatility |
 | Volatility Cone | `VolatilityCone.cs` | Multi-window (short/mid/long) volatility percentile analysis, high-confidence signals when multiple timeframes show consistent extremes |

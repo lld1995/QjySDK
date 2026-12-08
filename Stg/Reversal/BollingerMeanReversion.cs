@@ -259,7 +259,7 @@ namespace QjySDK.Stg
             bool longSignal = prevQ.Close <= prevLower && q.Close > lower;
             bool rsiLongOk = useRsiFilter == 0 || rsiValue < rsiOversold + 20; // RSI在超卖区域附近
 
-            if (longSignal && rsiLongOk && mode != 2)
+            if (longSignal && rsiLongOk && mode != 2 && num > 0)
             {
                 s.Status = 1;
                 s.Num = num;
@@ -288,7 +288,7 @@ namespace QjySDK.Stg
             bool shortSignal = prevQ.Close >= prevUpper && q.Close < upper;
             bool rsiShortOk = useRsiFilter == 0 || rsiValue > rsiOverbought - 20; // RSI在超买区域附近
 
-            if (shortSignal && rsiShortOk && mode != 1)
+            if (shortSignal && rsiShortOk && mode != 1 && num > 0)
             {
                 s.Status = 2;
                 s.Num = num;
@@ -468,6 +468,7 @@ namespace QjySDK.Stg
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -476,7 +477,7 @@ namespace QjySDK.Stg
                 }
             }
 
-            return Math.Max(num, 0.001m);
+            return Math.Max(num, 0);
         }
 
         /// <summary>

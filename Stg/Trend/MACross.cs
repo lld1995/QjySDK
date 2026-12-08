@@ -129,7 +129,7 @@ namespace QjySDK.Stg
                 {
                     if (pos == -1 && _holdNum[stateKey] > 0)
                         Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, _holdNum[stateKey], period, sendMode);
-                    if (mode != 2)
+                    if (mode != 2 && num > 0)
                     {
                         Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
                         _positionState[stateKey] = 1;
@@ -147,7 +147,7 @@ namespace QjySDK.Stg
                 {
                     if (pos == 1 && _holdNum[stateKey] > 0)
                         Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, _holdNum[stateKey], period, sendMode);
-                    if (mode != 1)
+                    if (mode != 1 && num > 0)
                     {
                         Trade(tu.MktSymbol, OrderType.SELL, q.Close, num, period, sendMode);
                         _positionState[stateKey] = -1;
@@ -177,6 +177,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else

@@ -779,7 +779,14 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    if (sym.scale <= 0)
+                    {
+                        num = 0; // scale无效时置0，避免除零
+                    }
+                    else
+                    {
+                        num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    }
                 }
                 else
                 {
@@ -808,7 +815,7 @@ else if (s.BlockedDir == 2 && prediction >= 0)
                     }
 
                     // 空仓：根据预测信号入场（被封锁方向禁止开仓）
-                    if (prediction > threshold && mode != 2 && s.BlockedDir != 1)
+                    if (prediction > threshold && mode != 2 && s.BlockedDir != 1 && num > 0)
                 {
                     // 预测上涨，做多
                     s.Status = 1;
@@ -822,7 +829,7 @@ else if (s.BlockedDir == 2 && prediction >= 0)
                     Plot("main", "stopLoss", PlotType.LINE, (double)s.StopLoss);
                     Plot("main", "takeProfit", PlotType.LINE, (double)s.TakeProfit);
                 }
-                    else if (prediction < -threshold && mode != 1 && s.BlockedDir != 2)
+                    else if (prediction < -threshold && mode != 1 && s.BlockedDir != 2 && num > 0)
                 {
                     // 预测下跌，做空
                     s.Status = 2;

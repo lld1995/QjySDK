@@ -456,6 +456,8 @@ sd.ArgDescDic["maxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
         private void OpenLongPosition(TradeState state, string mktSymbol, decimal price, decimal atr, Period period)
         {
             decimal num = CalculateLots(mktSymbol, price);
+            if (num <= 0) return; // 买不起一手时不建仓
+
             Trade(mktSymbol, OrderType.BUY, price, num, period, 0);
 
             state.HasPosition = true;
@@ -473,6 +475,8 @@ sd.ArgDescDic["maxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
         private void OpenShortPosition(TradeState state, string mktSymbol, decimal price, decimal atr, Period period)
         {
             decimal num = CalculateLots(mktSymbol, price);
+            if (num <= 0) return; // 买不起一手时不建仓
+
             Trade(mktSymbol, OrderType.SELL, price, num, period, 0);
 
             state.HasPosition = true;
@@ -509,6 +513,7 @@ sd.ArgDescDic["maxHoldBars"] = new ArgDesc { Text = "最大持仓K线数", Expla
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else

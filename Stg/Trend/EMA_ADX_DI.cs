@@ -448,35 +448,41 @@ namespace QjySDK.Stg
         private void OpenLongPosition(TradeState state, string mktSymbol, decimal price, decimal atr, Period period)
         {
             var num = CalculateLots(mktSymbol, price);
-            Trade(mktSymbol, OrderType.BUY, price, num, period, _sendMode);
+            if (num > 0) // 买不起一手时不建仓
+            {
+                Trade(mktSymbol, OrderType.BUY, price, num, period, _sendMode);
 
-            state.HasPosition = true;
-            state.IsLong = true;
-            state.EntryPrice = price;
-            state.PositionSize = num;
-            state.EntryAtr = atr;
-            state.StopLoss = price - atr * _stopLossAtrMultiplier;
-            state.TakeProfit = price + atr * _takeProfitAtrMultiplier;
-            state.HighestPrice = price;
-            state.LowestPrice = price;
-            state.HoldBars = 0;
+                state.HasPosition = true;
+                state.IsLong = true;
+                state.EntryPrice = price;
+                state.PositionSize = num;
+                state.EntryAtr = atr;
+                state.StopLoss = price - atr * _stopLossAtrMultiplier;
+                state.TakeProfit = price + atr * _takeProfitAtrMultiplier;
+                state.HighestPrice = price;
+                state.LowestPrice = price;
+                state.HoldBars = 0;
+            }
         }
 
         private void OpenShortPosition(TradeState state, string mktSymbol, decimal price, decimal atr, Period period)
         {
             var num = CalculateLots(mktSymbol, price);
-            Trade(mktSymbol, OrderType.SELL, price, num, period, _sendMode);
+            if (num > 0) // 买不起一手时不建仓
+            {
+                Trade(mktSymbol, OrderType.SELL, price, num, period, _sendMode);
 
-            state.HasPosition = true;
-            state.IsLong = false;
-            state.EntryPrice = price;
-            state.PositionSize = num;
-            state.EntryAtr = atr;
-            state.StopLoss = price + atr * _stopLossAtrMultiplier;
-            state.TakeProfit = price - atr * _takeProfitAtrMultiplier;
-            state.HighestPrice = price;
-            state.LowestPrice = price;
-            state.HoldBars = 0;
+                state.HasPosition = true;
+                state.IsLong = false;
+                state.EntryPrice = price;
+                state.PositionSize = num;
+                state.EntryAtr = atr;
+                state.StopLoss = price + atr * _stopLossAtrMultiplier;
+                state.TakeProfit = price - atr * _takeProfitAtrMultiplier;
+                state.HighestPrice = price;
+                state.LowestPrice = price;
+                state.HoldBars = 0;
+            }
         }
 
         private void ClosePosition(TradeState state, string mktSymbol, decimal price, Period period, string reason)
@@ -510,7 +516,10 @@ namespace QjySDK.Stg
                 var sym = GetSymbol(mktSymbol);
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
+                {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
+                }
                 else
                     num = (int)num;
             }

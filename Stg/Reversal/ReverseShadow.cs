@@ -100,6 +100,9 @@ namespace QjySDK.Stg
             base.OnBar(period, tu, isFinal, tq);
             if (!isFinal) return;
 
+            // 至少要有上一根K线做对比
+            if (tu.QuoteList.Count < 2) return;
+
             State s = null;
             var sk = tu.GetStateKey();
             if (_stateDic.ContainsKey(sk))
@@ -129,7 +132,8 @@ namespace QjySDK.Stg
                         num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                         if (sym.symbol_type == (int)SymbolType.COIN)
                         {
-                            num = (int)(num * sym.scale) / (decimal)sym.scale;
+                            // scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+                            num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                         }
                         else
                         {
@@ -212,7 +216,8 @@ namespace QjySDK.Stg
 									break;
 								}
                             }
-                            if (isOpen)
+                            // 买不起一手(num<=0)时不建仓
+                            if (isOpen && num > 0)
                             {
 								s.Status = 1;
 								s.Num = num;
@@ -247,7 +252,7 @@ namespace QjySDK.Stg
 									break;
 								}
 							}
-                            if (isOpen)
+                            if (isOpen && num > 0)
                             {
 								s.Status = 2;
 								s.Num = num;

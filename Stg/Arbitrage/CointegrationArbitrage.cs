@@ -420,7 +420,8 @@ namespace QjySDK.Stg
             foreach (var kvp in _cointDic)
             {
                 var cp = kvp.Value;
-                if (!cp.IsCointegrated) continue;
+                // 空仓时只考虑仍协整的配对；持仓中即使配对暂时不再满足协整条件，也要继续用它的残差管理出场，否则持仓会卡死
+                if (!cp.IsCointegrated && state.Status == 0) continue;
                 if (cp.SymbolY != mktSymbol && cp.SymbolX != mktSymbol) continue;
 
                 // 已持仓时只关注原配对
@@ -457,7 +458,13 @@ namespace QjySDK.Stg
                 }
             }
 
-            if (bestPair == null) return;
+            if (bestPair == null)
+            {
+                // 持仓中却找不到配对数据时残差无从计算，按最大持仓K线数超时平仓，避免持仓卡死无法出场
+                if (state.Status != 0 && ++state.HoldBars >= maxHoldBars)
+                    CloseLeg(mktSymbol, state, currentPrice, period, sendMode);
+                return;
+            }
 
             double resZ = bestPair.ResidualZScore;
             string otherSymbol = isSymbolY ? bestPair.SymbolX : bestPair.SymbolY;
@@ -492,29 +499,8 @@ namespace QjySDK.Stg
 
                 if (exitSignal)
                 {
-                    if (state.Status == 1)
-                    {
-                        // 做多Y空X → 对Y平多
-                        if (isSymbolY)
-                            Trade(mktSymbol, OrderType.SELL_TO_COVER, currentPrice, state.Num, period, sendMode);
-                        else
-                            Trade(mktSymbol, OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
-                    }
-                    else if (state.Status == 2)
-                    {
-                        // 做空Y多X → 对Y平空
-                        if (isSymbolY)
-                            Trade(mktSymbol, OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
-                        else
-                            Trade(mktSymbol, OrderType.SELL_TO_COVER, currentPrice, state.Num, period, sendMode);
-                    }
                     int prevStatus = state.Status;
-                    state.Status = 0;
-                    state.Num = 0;
-                    state.HoldBars = 0;
-                    state.PairedSymbol = null;
-                    state.ConfirmCount = 0;
-                    state.LastSignalDir = 0;
+                    CloseLeg(mktSymbol, state, currentPrice, period, sendMode);
 
                     if (stopLossHit)
                     {
@@ -579,28 +565,32 @@ namespace QjySDK.Stg
                 {
                     // 计算手数：X腿需要按hedge ratio调整
                     decimal baseNum = CalcLots(mktSymbol, currentPrice);
-                    decimal tradeNum;
-                    if (isSymbolY)
+                    decimal tradeNum = 0;
+                    // 买不起一手(baseNum<=0)时不建仓
+                    if (baseNum > 0)
                     {
-                        tradeNum = baseNum;
-                    }
-                    else
-                    {
-                        // X腿: num * |beta| (对冲比例)
-                        tradeNum = baseNum * Math.Max(0.001m, (decimal)Math.Abs(bestPair.Beta));
-                        var sym = GetSymbol(mktSymbol);
-                        if (sym.symbol_type == (int)SymbolType.COIN)
+                        if (isSymbolY)
                         {
-                            tradeNum = (int)(tradeNum * sym.scale) / (decimal)sym.scale;
+                            tradeNum = baseNum;
                         }
                         else
                         {
-                            tradeNum = Math.Max(1, (int)tradeNum);
+                            // X腿: num * |beta| (对冲比例)
+                            tradeNum = baseNum * Math.Max(0.001m, (decimal)Math.Abs(bestPair.Beta));
+                            var sym = GetSymbol(mktSymbol);
+                            if (sym.symbol_type == (int)SymbolType.COIN)
+                            {
+                                if (sym.scale <= 0) tradeNum = 0;
+                                else tradeNum = (int)(tradeNum * sym.scale) / (decimal)sym.scale;
+                            }
+                            else
+                            {
+                                tradeNum = Math.Max(1, (int)tradeNum);
+                            }
                         }
                     }
-                    tradeNum = Math.Max(0.001m, tradeNum);
 
-                    if (signalDir == 1)
+                    if (tradeNum > 0 && signalDir == 1)
                     {
                         state.Status = 1;
                         state.Num = tradeNum;
@@ -610,7 +600,7 @@ namespace QjySDK.Stg
                         state.HedgeRatio = bestPair.Beta;
                         Trade(mktSymbol, OrderType.BUY, currentPrice, tradeNum, period, sendMode);
                     }
-                    else if (signalDir == 2)
+                    else if (tradeNum > 0 && signalDir == 2)
                     {
                         state.Status = 2;
                         state.Num = tradeNum;
@@ -640,6 +630,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -647,7 +638,26 @@ namespace QjySDK.Stg
                     num = (int)num;
                 }
             }
-            return Math.Max(0.001m, num);
+            return Math.Max(num, 0);
+        }
+
+        /// <summary>
+        /// 平掉本腿持仓。入场处 Status 记录的是“本腿”的方向(1=本腿做多, 2=本腿做空)，Y腿、X腿都一样，
+        /// 所以平仓方向只取决于本腿持仓，不能按“当前是不是Y腿”来判断(配对方向在持仓期间可能变化，会导致平仓类型用反、真实持仓平不掉)
+        /// </summary>
+        private void CloseLeg(string mktSymbol, TradeState state, decimal price, Period period, int sendMode)
+        {
+            if (state.Status == 1)
+                Trade(mktSymbol, OrderType.SELL_TO_COVER, price, state.Num, period, sendMode);
+            else if (state.Status == 2)
+                Trade(mktSymbol, OrderType.BUY_TO_COVER, price, state.Num, period, sendMode);
+
+            state.Status = 0;
+            state.Num = 0;
+            state.HoldBars = 0;
+            state.PairedSymbol = null;
+            state.ConfirmCount = 0;
+            state.LastSignalDir = 0;
         }
 
         /// <summary>

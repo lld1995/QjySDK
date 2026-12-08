@@ -456,6 +456,7 @@ namespace QjySDK.Stg
                 num = Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio);
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;  // 防止除零
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -543,6 +544,7 @@ namespace QjySDK.Stg
         // 做多入场
         private void EnterLong(State s, string mktSymbol, SkQuote q, decimal num, Period period, int sendMode, decimal stopLossPercent, decimal takeProfitPercent)
         {
+            if (num <= 0) return; // 买不起一手时不建仓
             s.Position = 1;
             s.Num = num;
             s.EntryPrice = q.Close;
@@ -558,6 +560,7 @@ namespace QjySDK.Stg
         // 做空入场
         private void EnterShort(State s, string mktSymbol, SkQuote q, decimal num, Period period, int sendMode, decimal stopLossPercent, decimal takeProfitPercent)
         {
+            if (num <= 0) return; // 买不起一手时不建仓
             s.Position = 2;
             s.Num = num;
             s.EntryPrice = q.Close;

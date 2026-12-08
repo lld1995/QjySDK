@@ -344,7 +344,8 @@ namespace QjySDK.Stg
             foreach (var kvp in _pairDataDic)
             {
                 var pd = kvp.Value;
-                if (!pd.IsValid) continue;
+                // 空仓时只考虑仍有效的配对；持仓中即使配对暂时失效，也要继续用它的Z-Score管理出场，否则持仓会卡死
+                if (!pd.IsValid && state.Status == 0) continue;
                 if (pd.SymbolA != mktSymbol && pd.SymbolB != mktSymbol) continue;
 
                 // 如果已经有持仓，只关注已配对的品种
@@ -382,7 +383,20 @@ namespace QjySDK.Stg
                 }
             }
 
-            if (bestPair == null) return;
+            if (bestPair == null)
+            {
+                // 持仓中却找不到配对数据时Z-Score无从计算，按最大持仓K线数超时平仓，避免持仓卡死无法出场
+                if (state.Status != 0 && ++state.HoldBars >= maxHoldBars)
+                {
+                    Trade(mktSymbol, state.Status == 1 ? OrderType.SELL_TO_COVER : OrderType.BUY_TO_COVER, tu.QuoteList.Last().Close, state.NumA, period, sendMode);
+                    state.Status = 0;
+                    state.NumA = 0;
+                    state.NumB = 0;
+                    state.PairedSymbol = null;
+                    state.HoldBars = 0;
+                }
+                return;
+            }
 
             // 半衰期过滤
             bool halfLifeOk = useHalfLifeFilter == 0 ||
@@ -495,7 +509,7 @@ namespace QjySDK.Stg
                 double localZ = isSymbolA ? pairZ : -pairZ;
 
                 // 冷却期内屏蔽同向信号(反方向信号不受影响)
-                if (localZ > entryZScore && !(state.IsCoolingDown && state.CoolDownDir == 2))
+                if (localZ > entryZScore && !(state.IsCoolingDown && state.CoolDownDir == 2) && num > 0) // 买不起一手(num<=0)时不建仓
                 {
                     // 本品种高估 → 做空
                     state.Status = 2;
@@ -505,7 +519,7 @@ namespace QjySDK.Stg
                     state.PairedSymbol = otherSymbol;
                     Trade(mktSymbol, OrderType.SELL, currentPrice, num, period, sendMode);
                 }
-                else if (localZ < -entryZScore && !(state.IsCoolingDown && state.CoolDownDir == 1))
+                else if (localZ < -entryZScore && !(state.IsCoolingDown && state.CoolDownDir == 1) && num > 0)
                 {
                     // 本品种低估 → 做多
                     state.Status = 1;
@@ -539,6 +553,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -546,7 +561,7 @@ namespace QjySDK.Stg
                     num = (int)num;
                 }
             }
-            return Math.Max(0.001m, num);
+            return Math.Max(num, 0);
         }
 
         /// <summary>

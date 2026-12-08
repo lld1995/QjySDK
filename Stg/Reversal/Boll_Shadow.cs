@@ -196,7 +196,7 @@ namespace QjySDK.Stg
 				var sym = GetSymbol(tu.MktSymbol);
 				num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 				if (sym.symbol_type == (int)SymbolType.COIN)
-					num = (int)(num * sym.scale) / (decimal)sym.scale;
+					num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
 				else
 					num = (int)num;
 			}
@@ -371,7 +371,7 @@ namespace QjySDK.Stg
 					else if (sellSignal) { status = 2; openType = 1; }
 				}
 
-				if (status == 1 && mode != 2 && s.BlockedDir != 1)
+				if (status == 1 && mode != 2 && s.BlockedDir != 1 && num > 0)
 				{
 					s.Status = 1;
 					s.Num = num;
@@ -383,7 +383,7 @@ namespace QjySDK.Stg
 					s.OpenType = openType;
 					Trade(tu.MktSymbol, OrderType.BUY, q.Close, s.Num, period, sendMode);
 				}
-				else if (status == 2 && mode != 1 && s.BlockedDir != 2)
+				else if (status == 2 && mode != 1 && s.BlockedDir != 2 && num > 0)
 				{
 					s.Status = 2;
 					s.Num = num;

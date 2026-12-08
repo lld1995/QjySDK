@@ -150,9 +150,8 @@ namespace QjySDK.Stg
             Plot("main", "middle", PlotType.LINE, (double)middle);
             Plot("main", "lower", PlotType.LINE, (double)lower);
 
-            // 计算手数
+            // 计算手数。买不起一手时 num=0 只是不能再开仓，这里不能 return，否则已有持仓的止盈止损也会被跳过
             decimal num = CalculateLots(tu, q);
-            if (num <= 0) return;
 
             // 获取或创建状态
             State s = GetOrCreateState(tu.GetStateKey());
@@ -178,6 +177,7 @@ namespace QjySDK.Stg
 
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -236,8 +236,8 @@ namespace QjySDK.Stg
         private void HandleEntrySignal(TableUnit tu, Period period, SkQuote q, SkQuote prevQ, State s, decimal num,
             decimal upper, decimal lower, decimal prevUpper, decimal prevLower, decimal trailingAtr, int mode, int sendMode)
         {
-            // 价格从下方突破上轨 -> 做多
-            if (prevQ.Close <= prevUpper && q.Close > upper && mode != 2)
+            // 价格从下方突破上轨 -> 做多（买不起一手(num<=0)时不建仓）
+            if (prevQ.Close <= prevUpper && q.Close > upper && mode != 2 && num > 0)
             {
                 s.Status = 1;
                 s.Num = num;
@@ -246,7 +246,7 @@ namespace QjySDK.Stg
                 Trade(tu.MktSymbol, OrderType.BUY, q.Close, num, period, sendMode);
             }
             // 价格从上方突破下轨 -> 做空
-            else if (prevQ.Close >= prevLower && q.Close < lower && mode != 1)
+            else if (prevQ.Close >= prevLower && q.Close < lower && mode != 1 && num > 0)
             {
                 s.Status = 2;
                 s.Num = num;
@@ -303,8 +303,8 @@ namespace QjySDK.Stg
                 var oriNum = s.Num;
                 Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, q.Close, oriNum, period, sendMode);
 
-                // 判断是否反手做空（非止损出场且反向突破模式）
-                if (!isStopLoss && exitMode == 1 && mode != 1 && prevQ.Close >= prevLower && q.Close < lower)
+                // 判断是否反手做空（非止损出场且反向突破模式；买不起一手(num<=0)时不反手）
+                if (!isStopLoss && exitMode == 1 && mode != 1 && prevQ.Close >= prevLower && q.Close < lower && num > 0)
                 {
                     s.Status = 2;
                     s.Num = num;
@@ -369,8 +369,8 @@ namespace QjySDK.Stg
                 var oriNum = s.Num;
                 Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, q.Close, oriNum, period, sendMode);
 
-                // 判断是否反手做多（非止损出场且反向突破模式）
-                if (!isStopLoss && exitMode == 1 && mode != 2 && prevQ.Close <= prevUpper && q.Close > upper)
+                // 判断是否反手做多（非止损出场且反向突破模式；买不起一手(num<=0)时不反手）
+                if (!isStopLoss && exitMode == 1 && mode != 2 && prevQ.Close <= prevUpper && q.Close > upper && num > 0)
                 {
                     s.Status = 1;
                     s.Num = num;

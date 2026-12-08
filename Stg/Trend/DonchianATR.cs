@@ -225,22 +225,25 @@ namespace QjySDK.Stg
         {
             OrderType ot = direction > 0 ? OrderType.BUY : OrderType.SELL;
             var num = CalculateLots(mktSymbol, price);
-            Trade(mktSymbol, ot, price, num, period, _sendMode);
-
-            posInfo.Direction = direction;
-            posInfo.Units = 1;
-            posInfo.FirstEntryPrice = price;
-            posInfo.LastEntryPrice = price;
-            posInfo.EntryATR = atr;
-            posInfo.TotalPositionRatio = num;
-
-            if (direction > 0)
+            if (num > 0) // 买不起一手时不建仓
             {
-                posInfo.StopLoss = price - _atrMultiplierForStop * atr;
-            }
-            else
-            {
-                posInfo.StopLoss = price + _atrMultiplierForStop * atr;
+                Trade(mktSymbol, ot, price, num, period, _sendMode);
+
+                posInfo.Direction = direction;
+                posInfo.Units = 1;
+                posInfo.FirstEntryPrice = price;
+                posInfo.LastEntryPrice = price;
+                posInfo.EntryATR = atr;
+                posInfo.TotalPositionRatio = num;
+
+                if (direction > 0)
+                {
+                    posInfo.StopLoss = price - _atrMultiplierForStop * atr;
+                }
+                else
+                {
+                    posInfo.StopLoss = price + _atrMultiplierForStop * atr;
+                }
             }
         }
 
@@ -248,21 +251,24 @@ namespace QjySDK.Stg
         {
             OrderType ot = posInfo.Direction > 0 ? OrderType.BUY : OrderType.SELL;
             var num = CalculateLots(mktSymbol, price);
-            Trade(mktSymbol, ot, price, num, period, _sendMode);
-
-            posInfo.Units++;
-            posInfo.LastEntryPrice = price;
-            posInfo.TotalPositionRatio += num;
-
-            if (posInfo.Direction > 0)
+            if (num > 0) // 手数不足时不加仓
             {
-                decimal newStopLoss = price - _atrMultiplierForStop * atr;
-                posInfo.StopLoss = Math.Max(posInfo.StopLoss, newStopLoss);
-            }
-            else
-            {
-                decimal newStopLoss = price + _atrMultiplierForStop * atr;
-                posInfo.StopLoss = Math.Min(posInfo.StopLoss, newStopLoss);
+                Trade(mktSymbol, ot, price, num, period, _sendMode);
+
+                posInfo.Units++;
+                posInfo.LastEntryPrice = price;
+                posInfo.TotalPositionRatio += num;
+
+                if (posInfo.Direction > 0)
+                {
+                    decimal newStopLoss = price - _atrMultiplierForStop * atr;
+                    posInfo.StopLoss = Math.Max(posInfo.StopLoss, newStopLoss);
+                }
+                else
+                {
+                    decimal newStopLoss = price + _atrMultiplierForStop * atr;
+                    posInfo.StopLoss = Math.Min(posInfo.StopLoss, newStopLoss);
+                }
             }
         }
 
@@ -298,6 +304,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else

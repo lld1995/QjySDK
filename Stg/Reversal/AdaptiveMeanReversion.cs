@@ -381,7 +381,8 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    // scale 非法时按 0 手处理（不能 return，否则会跳过后面的出场逻辑）
+                    num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
                 {
@@ -397,7 +398,8 @@ namespace QjySDK.Stg
                 num = (decimal)(volInverse * (double)(Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio)));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    // scale 非法时按 0 手处理（不能 return，否则会跳过后面的出场逻辑）
+                    num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
                 {
@@ -438,8 +440,8 @@ namespace QjySDK.Stg
                     return;
                 }
 
-                // 空仓：寻找入场信号
-                if (longSignal && atrVal > 0 && state.BlockedDir != 1)
+                // 空仓：寻找入场信号（买不起一手(num<=0)时不建仓）
+                if (longSignal && atrVal > 0 && state.BlockedDir != 1 && num > 0)
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -455,7 +457,7 @@ namespace QjySDK.Stg
                     state.HoldBars = 0;
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                else if (shortSignal && atrVal > 0 && state.BlockedDir != 2)
+                else if (shortSignal && atrVal > 0 && state.BlockedDir != 2 && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;

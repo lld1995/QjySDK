@@ -147,6 +147,8 @@ namespace QjySDK.Stg
                     var kdj1 = kdj[kdj.Count - 1];
                     var kdj2 = kdj[kdj.Count - 2];
                     var kdj3 = kdj[kdj.Count - 3];
+                    // K/D 在预热期还是空值，下面要参与强转和比较，预热期直接跳过
+                    if (!kdj1.K.HasValue || !kdj1.D.HasValue || !kdj2.K.HasValue || !kdj2.D.HasValue) return;
 
                     Plot("kdj", "K", PlotType.LINE, kdj1.K);
                     Plot("kdj", "D", PlotType.LINE, kdj1.D);
@@ -160,7 +162,8 @@ namespace QjySDK.Stg
                         num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                         if (sym.symbol_type == (int)SymbolType.COIN)
                         {
-                            num = (int)(num * sym.scale) / (decimal)sym.scale;
+                            // scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+                            num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                         }
                         else
                         {
@@ -202,7 +205,8 @@ namespace QjySDK.Stg
                                     break;
                                 }
                             }
-                            if (isLowest)
+                            // 买不起一手(num<=0)时不建仓
+                            if (isLowest && num > 0)
                             {
                                 s.Status = 1;
                                 s.Num = num;
@@ -221,7 +225,8 @@ namespace QjySDK.Stg
                                     break;
                                 }
                             }
-                            if (isHighest)
+                            // 买不起一手(num<=0)时不建仓
+                            if (isHighest && num > 0)
                             {
                                 s.Status = 2;
                                 s.Num = num;

@@ -237,7 +237,8 @@ namespace QjySDK.Stg
 						num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
 						if (sym.symbol_type == (int)SymbolType.COIN)
 						{
-							num = (int)(num * sym.scale) / (decimal)sym.scale;
+							// scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+							num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
 						}
 						else
 						{
@@ -272,7 +273,7 @@ namespace QjySDK.Stg
 							var ml2 = macd[mli2];
 
 							if (l1.Low < l2.Low && ml1.Macd > ml2.Macd && mode != 2
-								&& li1 > s.BlockedBullPivotIndex)
+								&& li1 > s.BlockedBullPivotIndex && num > 0)
 							{
 								s.Status = 1;
 								s.Num = num;
@@ -294,7 +295,7 @@ namespace QjySDK.Stg
 							var mh2 = macd[mhi2];
 
 							if (h1.High > h2.High && mh1.Macd < mh2.Macd && mode != 1
-								&& hi1 > s.BlockedBearPivotIndex)
+								&& hi1 > s.BlockedBearPivotIndex && num > 0)
 							{
 								s.Status = 2;
 								s.Num = num;

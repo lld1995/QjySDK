@@ -350,6 +350,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) num = 0; // scale非法时不交易
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -369,6 +370,7 @@ namespace QjySDK.Stg
                     num = (decimal)(volAdjustment * (double)(Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio)));
                     if (sym.symbol_type == (int)SymbolType.COIN)
                     {
+                        if (sym.scale <= 0) num = 0; // scale非法时不交易
                         num = (int)(num * sym.scale) / (decimal)sym.scale;
                     }
                     else
@@ -409,7 +411,7 @@ namespace QjySDK.Stg
                 bool longSignal = longConfirmed && longMomentum && longRsi && longTrend && longVolume && mode != 2;
                 bool shortSignal = shortConfirmed && shortMomentum && shortRsi && shortTrend && shortVolume && mode != 1;
 
-                if (longSignal && atrVal > 0)
+                if (longSignal && atrVal > 0 && num > 0)
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -423,7 +425,7 @@ namespace QjySDK.Stg
                     state.LastMacdHist = histogram;
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                else if (shortSignal && atrVal > 0)
+                else if (shortSignal && atrVal > 0 && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;

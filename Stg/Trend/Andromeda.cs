@@ -223,9 +223,8 @@ namespace QjySDK.Stg
             // 绘制指标
             PlotIndicators(indicators);
 
-            // 计算仓位大小
+            // 计算仓位大小。买不起一手时 positionSize=0 只是不能再开仓（入场方法里判断），这里不能 return，否则已有持仓的止盈止损也会被跳过
             decimal positionSize = CalculatePositionSize(tu, q, indicators.ATR);
-            if (positionSize <= 0) return;
 
             // 获取或创建状态
             AndromedaState state = GetOrCreateState(stateKey);
@@ -353,6 +352,7 @@ namespace QjySDK.Stg
             // 根据品种类型取整
             if (sym.symbol_type == (int)SymbolType.COIN)
             {
+                if (sym.scale <= 0) return 0;
                 positionSize = Math.Floor(positionSize * sym.scale) / (decimal)sym.scale;
             }
             else
@@ -454,6 +454,9 @@ namespace QjySDK.Stg
             double rocThreshold, int requirePriceAboveEMA, int requireMomentum, int requireVolatilityFilter,
             bool crossUp, bool crossDown)
         {
+            // 买不起一手时不建仓
+            if (positionSize <= 0) return;
+
             // 波动率过滤
             if (requireVolatilityFilter == 1)
             {
@@ -466,6 +469,14 @@ namespace QjySDK.Stg
                 if (indicators.VolatilityRatio > (decimal)maxVolatilityRatio)
                 {
                     positionSize = positionSize * (decimal)maxVolatilityRatio / indicators.VolatilityRatio;
+                    // 按比例缩减后必须按品种的最小下单单位重新取整，否则会发出非整数手
+                    var sizeSym = GetSymbol(tu.MktSymbol);
+                    if (sizeSym.symbol_type == (int)SymbolType.COIN)
+                        positionSize = sizeSym.scale > 0 ? Math.Floor(positionSize * sizeSym.scale) / (decimal)sizeSym.scale : 0;
+                    else
+                        positionSize = Math.Floor(positionSize);
+                    // 缩减后不足一个下单单位时不建仓
+                    if (positionSize <= 0) return;
                 }
             }
 

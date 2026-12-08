@@ -335,7 +335,7 @@ sd.ArgDescDic["targetProfitAtr"] = new ArgDesc { Text = "目标最低盈利(ATR)
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
                 {
@@ -349,7 +349,7 @@ sd.ArgDescDic["targetProfitAtr"] = new ArgDesc { Text = "目标最低盈利(ATR)
                 num = (decimal)(zWeight * (double)(Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio)));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
                 {
@@ -391,7 +391,7 @@ sd.ArgDescDic["targetProfitAtr"] = new ArgDesc { Text = "目标最低盈利(ATR)
             // ==================== 交易逻辑 ====================
             if (state.Status == 0)
             {
-                if (longSignal)
+                if (longSignal && num > 0)
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -402,7 +402,7 @@ sd.ArgDescDic["targetProfitAtr"] = new ArgDesc { Text = "目标最低盈利(ATR)
                     state.MaxProfitPrice = currentPrice;
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                else if (shortSignal)
+                else if (shortSignal && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;

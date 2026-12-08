@@ -396,7 +396,7 @@ namespace QjySDK.Stg
                 decimal num = CalcLots(mktSymbol, currentPrice);
                 decimal atrDecimal = (decimal)momentum.Atr;
 
-                if (isLong)
+                if (isLong && num > 0) // 买不起一手(num<=0)时不建仓
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -408,7 +408,7 @@ namespace QjySDK.Stg
                     }
                     Trade(mktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                else if (isShort)
+                else if (isShort && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;
@@ -443,6 +443,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -450,7 +451,7 @@ namespace QjySDK.Stg
                     num = (int)num;
                 }
             }
-            return Math.Max(0.001m, num);
+            return Math.Max(num, 0);
         }
 
         #endregion

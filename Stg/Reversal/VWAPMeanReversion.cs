@@ -102,10 +102,13 @@ namespace QjySDK.Stg
 				var sym = GetSymbol(tu.MktSymbol);
 				var num = Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio);
 				if (sym.symbol_type == (int)SymbolType.COIN)
+				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
+				}
 				else
 					num = (int)num;
-				return Math.Max(num, 0.001m);
+				return Math.Max(num, 0);
 			}
 			return Convert.ToDecimal(ArgDic["lots"]);
 		}
@@ -154,6 +157,7 @@ namespace QjySDK.Stg
 			Plot("main", "LowerBand", PlotType.LINE, lowerBand);
 
 			int sendMode = Convert.ToInt32(ArgDic["sendMode"]);
+			int mode = Convert.ToInt32(ArgDic["mode"]);
 			decimal slPct = Convert.ToDecimal(ArgDic["stopLossPercent"]) / 100m;
 			decimal lots = CalcBaseLots(tu, q.Close);
 
@@ -171,15 +175,16 @@ namespace QjySDK.Stg
 					else if (state.BlockedDir == 2 && (double)q.Close <= upperBand)
 						state.BlockedDir = 0;
 
-					if ((double)q.Close < lowerBand && state.BlockedDir != 1)
-					{
-						// Buy to revert to VWAP
-						Trade(tu.MktSymbol, OrderType.BUY, q.Close, lots, period, sendMode);
-						state.Status = 1;
-						state.EntryPrice = q.Close;
-						state.TotalLots = lots;
-					}
-					else if ((double)q.Close > upperBand && state.BlockedDir != 2)
+						// mode 只限制开仓方向：仅做多不开空、仅做空不开多，持仓的止盈止损不受影响
+						if ((double)q.Close < lowerBand && state.BlockedDir != 1 && mode != 2 && lots > 0)
+						{
+							// Buy to revert to VWAP
+							Trade(tu.MktSymbol, OrderType.BUY, q.Close, lots, period, sendMode);
+							state.Status = 1;
+							state.EntryPrice = q.Close;
+							state.TotalLots = lots;
+						}
+						else if ((double)q.Close > upperBand && state.BlockedDir != 2 && mode != 1 && lots > 0)
 					{
 						// Short to revert to VWAP
 						Trade(tu.MktSymbol, OrderType.SELL, q.Close, lots, period, sendMode);

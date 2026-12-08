@@ -470,7 +470,8 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (q.Close * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
-                    num = (int)(num * sym.scale) / (decimal)sym.scale;
+                    // scale 非法时按 0 手处理，不能 return（会跳过后面的出场逻辑）
+                    num = sym.scale <= 0 ? 0 : (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
                 {
@@ -489,7 +490,7 @@ namespace QjySDK.Stg
                                    factorScore.BearishCount >= factorConsistency &&
                                    mode != 1;
 
-                if (longSignal && atrVal > 0)
+                if (longSignal && atrVal > 0 && num > 0) // 买不起一手时不建仓
                 {
                     state.Status = 1;
                     state.Num = num;
@@ -502,7 +503,7 @@ namespace QjySDK.Stg
                     state.HoldBars = 0;
                     Trade(tu.MktSymbol, OrderType.BUY, currentPrice, num, period, sendMode);
                 }
-                else if (shortSignal && atrVal > 0)
+                else if (shortSignal && atrVal > 0 && num > 0)
                 {
                     state.Status = 2;
                     state.Num = num;
@@ -555,7 +556,7 @@ namespace QjySDK.Stg
                     bool shortSignal = factorScore.Composite < shortThreshold && 
                                        factorScore.BearishCount >= factorConsistency &&
                                        mode != 1 && atrVal > 0;
-                    if (shortSignal && exitReason == "SignalReverse")
+                    if (shortSignal && exitReason == "SignalReverse" && num > 0)
                     {
                         state.Status = 2;
                         state.Num = num;
@@ -622,7 +623,7 @@ namespace QjySDK.Stg
                     bool longSignal = factorScore.Composite > longThreshold && 
                                       factorScore.BullishCount >= factorConsistency &&
                                       mode != 2 && atrVal > 0;
-                    if (longSignal && exitReason == "SignalReverse")
+                    if (longSignal && exitReason == "SignalReverse" && num > 0)
                     {
                         state.Status = 1;
                         state.Num = num;

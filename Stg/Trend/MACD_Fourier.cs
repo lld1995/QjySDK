@@ -278,46 +278,44 @@ namespace QjySDK.Stg
 			// 交易逻辑
 			if (goldenCross)
 			{
-				if (mode != 2)
+				// 先平空仓（仅做多模式下不开多，但金叉照样要平空）
+				if (state.Position < 0)
 				{
-					if (state.Position < 0)
-					{
-						Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
-						state.Position = 0;
-						state.Num = 0;
-					}
+					Trade(tu.MktSymbol, OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
+					state.Position = 0;
+					state.Num = 0;
+				}
 
-					if (state.Position == 0)
-					{
-						Trade(tu.MktSymbol, OrderType.BUY, currentPrice, lots, period, sendMode);
-						state.Position = 1;
-						state.Num = lots;
-						state.EntryPrice = currentPrice;
-						// 消费该金叉信号，防止记忆窗口内重复开仓
-						state.BarsSinceGoldenCross = -1;
-					}
+				// 开多仓（仅做空模式不开多；买不起一手 lots<=0 时不建仓）
+				if (mode != 2 && state.Position == 0 && lots > 0)
+				{
+					Trade(tu.MktSymbol, OrderType.BUY, currentPrice, lots, period, sendMode);
+					state.Position = 1;
+					state.Num = lots;
+					state.EntryPrice = currentPrice;
+					// 消费该金叉信号，防止记忆窗口内重复开仓
+					state.BarsSinceGoldenCross = -1;
 				}
 			}
 			else if (deathCross)
 			{
-				if (mode != 1)
+				// 先平多仓（仅做多模式下不开空，但死叉照样要平多）
+				if (state.Position > 0)
 				{
-					if (state.Position > 0)
-					{
-						Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, currentPrice, state.Num, period, sendMode);
-						state.Position = 0;
-						state.Num = 0;
-					}
+					Trade(tu.MktSymbol, OrderType.SELL_TO_COVER, currentPrice, state.Num, period, sendMode);
+					state.Position = 0;
+					state.Num = 0;
+				}
 
-					if (state.Position == 0 && mode == 0)
-					{
-						Trade(tu.MktSymbol, OrderType.SELL, currentPrice, lots, period, sendMode);
-						state.Position = -1;
-						state.Num = lots;
-						state.EntryPrice = currentPrice;
-						// 消费该死叉信号
-						state.BarsSinceDeathCross = -1;
-					}
+				// 开空仓（双向和仅做空模式；买不起一手 lots<=0 时不建仓）
+				if (mode != 1 && state.Position == 0 && lots > 0)
+				{
+					Trade(tu.MktSymbol, OrderType.SELL, currentPrice, lots, period, sendMode);
+					state.Position = -1;
+					state.Num = lots;
+					state.EntryPrice = currentPrice;
+					// 消费该死叉信号
+					state.BarsSinceDeathCross = -1;
 				}
 			}
 		}
@@ -483,6 +481,7 @@ namespace QjySDK.Stg
 
 				if (sym.symbol_type == (int)SymbolType.COIN)
 				{
+					if (sym.scale <= 0) return 0;
 					num = (int)(num * sym.scale) / (decimal)sym.scale;
 				}
 				else

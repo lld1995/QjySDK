@@ -401,7 +401,8 @@ namespace QjySDK.Stg
             foreach (var kvp in _butterflyDic)
             {
                 var bd = kvp.Value;
-                if (!bd.IsValid) continue;
+                // 空仓时只考虑仍有效的三元组；持仓中即使三元组暂时失效，也要继续用它的Z-Score管理出场，否则持仓会卡死
+                if (!bd.IsValid && state.Status == 0) continue;
                 if (bd.SymbolA != mktSymbol && bd.SymbolB != mktSymbol && bd.SymbolC != mktSymbol) continue;
 
                 // 如果已有持仓，只关注已配对的三元组
@@ -439,7 +440,25 @@ namespace QjySDK.Stg
                 }
             }
 
-            if (bestButterfly == null || bestRole == null) return;
+            if (bestButterfly == null || bestRole == null)
+            {
+                // 持仓中却找不到所属三元组的数据时Z-Score无从计算，按最大持仓K线数超时平仓，避免持仓卡死无法出场
+                if (state.Status != 0 && ++state.HoldBars >= maxHoldBars)
+                {
+                    // 平仓方向以建仓时记录的角色为准：买蝶式时两端腿(A/C)做多、中间腿(B)做空
+                    bool wasWing = state.Role == "A" || state.Role == "C";
+                    bool wasLong = (state.Status == 1) == wasWing;
+                    Trade(mktSymbol, wasLong ? OrderType.SELL_TO_COVER : OrderType.BUY_TO_COVER, currentPrice, state.Num, period, sendMode);
+                    state.Status = 0;
+                    state.Num = 0;
+                    state.HoldBars = 0;
+                    state.TripleKey = null;
+                    state.Role = null;
+                    state.ConfirmCount = 0;
+                    state.LastSignalDir = 0;
+                }
+                return;
+            }
 
             // 半衰期过滤
             bool halfLifeOk = useHalfLifeFilter == 0 ||
@@ -450,6 +469,20 @@ namespace QjySDK.Stg
             // 计算手数（中间腿B是两端的2倍）
             decimal num = CalcLots(mktSymbol, currentPrice);
             decimal tradeNum = (bestRole == "B") ? num * 2 : num;
+            // 中间腿乘完2倍后按品种最小下单单位重新取整，取整后<=0则不开该腿
+            if (tradeNum > 0 && bestRole == "B")
+            {
+                var symNum = GetSymbol(mktSymbol);
+                if (symNum.symbol_type == (int)SymbolType.COIN)
+                {
+                    if (symNum.scale <= 0) tradeNum = 0;
+                    else tradeNum = (int)(tradeNum * symNum.scale) / (decimal)symNum.scale;
+                }
+                else
+                {
+                    tradeNum = Math.Max(1, (int)tradeNum);
+                }
+            }
 
             // ==================== 持仓管理 ====================
             if (state.Status != 0)
@@ -571,7 +604,7 @@ namespace QjySDK.Stg
                 {
                     string tripleKey = GetTripleKey(bestButterfly.SymbolA, bestButterfly.SymbolB, bestButterfly.SymbolC);
 
-                    if (signalDir == 1)
+                    if (signalDir == 1 && tradeNum > 0) // 买不起一手(tradeNum<=0)时不建仓
                     {
                         // 买蝶式: 买两端A/C + 卖中间B(数量*2)
                         state.Status = 1;
@@ -590,7 +623,7 @@ namespace QjySDK.Stg
                             Trade(mktSymbol, OrderType.SELL, currentPrice, tradeNum, period, sendMode);
                         }
                     }
-                    else if (signalDir == 2)
+                    else if (signalDir == 2 && tradeNum > 0)
                     {
                         // 卖蝶式: 卖两端A/C + 买中间B(数量*2)
                         state.Status = 2;
@@ -634,6 +667,7 @@ namespace QjySDK.Stg
                 num = (Convert.ToDecimal(ArgDic["money"]) / (price * sym.multiplier * sym.margin_ratio));
                 if (sym.symbol_type == (int)SymbolType.COIN)
                 {
+                    if (sym.scale <= 0) return 0;
                     num = (int)(num * sym.scale) / (decimal)sym.scale;
                 }
                 else
@@ -641,7 +675,7 @@ namespace QjySDK.Stg
                     num = (int)num;
                 }
             }
-            return Math.Max(0.001m, num);
+            return Math.Max(num, 0);
         }
 
         /// <summary>
